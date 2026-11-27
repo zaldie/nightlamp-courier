@@ -5,9 +5,9 @@
 // dawn as the two clocks. Rendering, physics, weather and paper
 // live in their own modules; this is the conductor.
 
-import { ISLANDS, HOME, islandById, terrainHeight, surfaceKind, toStripFrame, onStrip } from "./reach.js";
+import { ISLANDS, HOME, islandById, dropSiteById, terrainHeight, surfaceKind, toStripFrame, onStrip } from "./reach.js";
 import { createPlane, stepPlane, PLANE } from "./flight.js";
-import { createWeather, stepWeather, viewDistance, dawnFrac } from "./weather.js";
+import { createWeather, stepWeather, viewDistance, dawnFrac, turbulenceAt } from "./weather.js";
 import { RUNS, FREE_NIGHT, SCORE, starsFor } from "./runs.js";
 import { createControls } from "./controls.js";
 import { loadSave, recordRun } from "./ledger.js";
@@ -59,8 +59,14 @@ let starsEarned = 0;
 let finishTimer = -1;
 let tookOffOnce = false;
 let shotScene = null;
+let sack = null; // the pier sack in the air: { x, y, z, vx, vy, vz, releaseAlt }
+let sackAboard = false;
+let dropVerdict = null; // { timer, hit, pts, label } — a breath before the receipt
 
-function islandName(id) { return islandById(id).name; }
+function islandName(id) {
+  const site = dropSiteById(id);
+  return site ? site.name : islandById(id).name;
+}
 
 function menuItems() {
   const items = ALL_RUNS.map((r, i) => {
@@ -93,6 +99,9 @@ function startRun(r) {
   starsEarned = 0;
   finishTimer = -1;
   tookOffOnce = false;
+  sack = null;
+  sackAboard = !!r.drop;
+  dropVerdict = null;
   view = "chase";
   mode = "flying";
   controls.setEnabled(true);
@@ -101,6 +110,13 @@ function startRun(r) {
 
 function currentTarget() {
   if (!run || run === FREE_NIGHT) return null;
+  if (run.drop) {
+    if (deliveredCount > 0) return null;
+    const s = dropSiteById(run.drop);
+    // The needle and the HUD read a target as an island with a
+    // strip; the pier answers with its ring's heart instead.
+    return { id: s.id, name: s.name, lantern: s.lantern, strip: { x: s.x, z: s.z } };
+  }
   const id = run.deliveries[deliveredCount];
   return id ? islandById(id) : null;
 }
@@ -145,6 +161,17 @@ function judgeTouchdown() {
     if (vs < -6.5 || spd > 40) {
       return finishFlight(false, "THE COURIER CAME DOWN HARD", `Touchdown at ${Math.abs(vs).toFixed(1)} m/s sink and ${Math.round(spd * 3.6)} km/h — the gear folded on ${stripIsland.name}.`);
     }
+    // A bent gear forgives nothing: arrive firmly on one already
+    // near the end of its life and it folds under her here.
+    if (plane.gear < 0.35 && vs < -2.2) {
+      plane.gear = 0;
+      return finishFlight(false, "THE GEAR GAVE WAY", `The bent gear folded on ${stripIsland.name} — one firm arrival too many. The Courier sits down in the dark, mail and all.`);
+    }
+    // Firm arrivals bend the gear a little; fast ones bend it more.
+    // It never heals in the night — the pilot flies the damage.
+    const gearBefore = plane.gear;
+    plane.gear = clamp(plane.gear - Math.max(0, -vs - 3.0) * 0.10 - Math.max(0, spd - 32) * 0.012, 0, 1);
+    const gearWarn = plane.gear < gearBefore - 0.02 && plane.gear < 0.55;
     sound.thud(vs < -3.2);
     if (target && stripIsland.id === target.id) {
       let pts = SCORE.delivered;
@@ -166,6 +193,9 @@ function judgeTouchdown() {
     } else if (run !== FREE_NIGHT) {
       postMessage(stripIsland.home ? "Home again — the mail is still aboard." : `${stripIsland.name} — not the mail stop. The sack stays aboard.`);
     }
+    if (gearWarn && !(target && stripIsland.id === target.id)) {
+      postMessage("GEAR BENT — she veers on the roll-out now, and one more firm arrival could fold it.");
+    }
     return;
   }
   // Not on a strip: sea is a crash, a hillside is a crash, flat
@@ -183,11 +213,54 @@ function judgeTouchdown() {
     return finishFlight(false, "INTO THE HILLSIDE", "Off the strip and into rough country — the Courier is down in the dark, intact enough to walk away.");
   }
   penaltyTotal += SCORE.roughPenalty;
+  plane.gear = clamp(plane.gear - 0.22, 0, 1);
   sound.thud(true);
-  postMessage("ROUGH GROUND — off the strip. It counts against the run.");
+  postMessage("ROUGH GROUND — off the strip. It counts against the run, and the gear felt it.");
+}
+
+// --- The pier drop: one sack, let go by hand, judged by the sea ---
+function releaseSack() {
+  if (!run || !run.drop || !sackAboard || plane.onGround || mode !== "flying") return;
+  const fx = Math.sin(plane.heading) * Math.cos(plane.pitch);
+  const fz = -Math.cos(plane.heading) * Math.cos(plane.pitch);
+  sack = {
+    x: plane.x, y: plane.y - 1.2, z: plane.z,
+    vx: fx * plane.speed, vy: plane.verticalSpeed - 0.5, vz: fz * plane.speed,
+    releaseAlt: plane.y - Math.max(0, terrainHeight(plane.x, plane.z)),
+  };
+  sackAboard = false;
+  postMessage("SACK AWAY.");
+}
+
+function stepSack(dt) {
+  if (!sack || !run || !run.drop) return;
+  sack.vy -= 9.8 * dt;
+  sack.x += sack.vx * dt;
+  sack.y += sack.vy * dt;
+  sack.z += sack.vz * dt;
+  const ground = Math.max(0, terrainHeight(sack.x, sack.z));
+  if (sack.y > ground) return;
+  const site = dropSiteById(run.drop);
+  const d = Math.hypot(sack.x - site.x, sack.z - site.z);
+  const relAlt = sack.releaseAlt;
+  sack = null;
+  if (d <= site.radius) {
+    let pts = SCORE.dropDelivered + Math.round(SCORE.dropAccuracyMax * (1 - d / site.radius));
+    const parts = ["in the ring"];
+    if (relAlt <= 30) { pts += SCORE.dropLowBonus; parts.push("let go low"); }
+    dropVerdict = { timer: 1.1, hit: true, pts, label: `${site.name} — dropped ${parts.join(", ")}` };
+    postMessage("IN THE RING — the pier crew waves her off.");
+  } else {
+    dropVerdict = { timer: 1.1, hit: false, pts: 0, label: "" };
+    postMessage("IN THE SEA — outside the lanterns.");
+  }
 }
 
 // --- Shot staging (deterministic scenes for the judge's sheet) ---
+// A scene is a real moment mid-run, so it carries the run's own
+// evidence with it: the clock has been running, the tank has been
+// burning, earlier sacks are already scored. Nothing on the sheet
+// reads as a plane that has not flown.
 function applyShotScene(name) {
   const sc = SHOT_SCENES[name];
   if (!sc) return false;
@@ -195,34 +268,57 @@ function applyShotScene(name) {
   startRun(r);
   const isl = islandById(sc.island);
   const st = isl.strip;
-  const fx = Math.sin(st.heading), fz = -Math.cos(st.heading);
-  const rx = Math.cos(st.heading), rz = Math.sin(st.heading);
-  plane.x = st.x - fx * sc.back + rx * sc.side;
-  plane.z = st.z - fz * sc.back + rz * sc.side;
-  plane.heading = st.heading;
+  if (sc.at) {
+    // Absolute placement (the pier pass flies its own line, not a
+    // strip's): position, heading and height given outright.
+    plane.x = sc.at.x;
+    plane.z = sc.at.z;
+    plane.heading = sc.at.heading;
+    plane.y = sc.at.y;
+    plane.onGround = false;
+  } else {
+    const fx = Math.sin(st.heading), fz = -Math.cos(st.heading);
+    const rx = Math.cos(st.heading), rz = Math.sin(st.heading);
+    plane.x = st.x - fx * sc.back + rx * sc.side;
+    plane.z = st.z - fz * sc.back + rz * sc.side;
+    plane.heading = st.heading;
+    if (sc.height <= 0) {
+      plane.y = terrainHeight(plane.x, plane.z) + PLANE.gearHeight;
+      plane.onGround = true;
+    } else {
+      plane.y = st.y + sc.height;
+      plane.onGround = false;
+    }
+  }
   plane.pitch = sc.pitch;
   plane.speed = sc.speed;
   plane.throttle = sc.throttle;
   plane.rpm = sc.throttle;
-  if (sc.height <= 0) {
-    plane.y = terrainHeight(plane.x, plane.z) + PLANE.gearHeight;
-    plane.onGround = true;
-  } else {
-    plane.y = st.y + sc.height;
-    plane.onGround = false;
+  plane.verticalSpeed = sc.vs || 0;
+  if (sc.fuel !== undefined) plane.fuel = sc.fuel;
+  if (sc.gear !== undefined) plane.gear = sc.gear;
+  if (sc.elapsed) { seconds = sc.elapsed; weather.seconds = sc.elapsed; }
+  if (sc.score) score = sc.score;
+  if (sc.delivered) deliveredCount = sc.delivered;
+  if (sc.sackDrop) {
+    // The pier sack a second after the pilot let it go: it keeps
+    // the plane's speed, so it has already run ahead and below the
+    // wing, falling toward the ring.
+    const fx = Math.sin(plane.heading), fz = -Math.cos(plane.heading);
+    sack = { x: plane.x + fx * 24, y: plane.y - 13, z: plane.z + fz * 24, vx: 0, vy: -3, vz: 0, releaseAlt: plane.y };
+    sackAboard = false;
   }
   view = sc.view;
   spotlightOn = sc.spotlight;
   shotScene = sc;
   controls.setEnabled(false);
   if (sc.result) {
-    // A real, reachable receipt: the full delivery (400) with all
-    // three bonuses (250 + 200 + 100) and 17 L left in the tank.
-    deliveredCount = run.deliveries.length;
-    plane.fuel = 17;
-    deliveryLines = [{ label: `${isl.name} — delivered with every bonus`, points: 950 }];
-    score = 950;
-    finishFlight(true, "MAIL DELIVERED", "Every sack is down and the lamps are still burning.");
+    // A real, reachable receipt: every line is a score the game's
+    // own arithmetic can produce, fuel bonus added by finishFlight.
+    deliveredCount = sc.delivered ?? run.deliveries.length;
+    deliveryLines = sc.resultLines || [{ label: `${isl.name} — delivered with every bonus`, points: 950 }];
+    score = deliveryLines.reduce((a, l) => a + l.points, 0);
+    finishFlight(true, sc.resultTitle || "MAIL DELIVERED", sc.resultVerdict || "Every sack is down and the lamps are still burning.");
   }
   say(`Nightlamp Courier — scene ${name}.`);
   return true;
@@ -250,6 +346,7 @@ window.addEventListener("keydown", (e) => {
     if (e.code === "Escape") { mode = "paused"; controls.setEnabled(false); }
     else if (e.code === "KeyC") view = view === "chase" ? "cockpit" : "chase";
     else if (e.code === "KeyL") spotlightOn = !spotlightOn;
+    else if (e.code === "Space") { releaseSack(); e.preventDefault(); }
   } else if (mode === "paused") {
     if (e.code === "Escape") { mode = "flying"; controls.setEnabled(true); }
     else if (e.code === "KeyQ") { mode = "menu"; run = null; }
@@ -285,7 +382,25 @@ function frame(now) {
     seconds += dt;
     const wasAirborne = !plane.onGround;
     const groundY = terrainHeight(plane.x, plane.z);
-    stepPlane(plane, controls.intent(), dt, groundY);
+    const intent = controls.intent();
+    intent.gust = turbulenceAt(weather, plane.x, plane.z);
+    stepPlane(plane, intent, dt, groundY);
+    stepSack(dt);
+    if (dropVerdict) {
+      dropVerdict.timer -= dt;
+      if (dropVerdict.timer <= 0) {
+        const v = dropVerdict;
+        dropVerdict = null;
+        if (v.hit) {
+          score += v.pts;
+          deliveryLines.push({ label: v.label, points: v.pts });
+          deliveredCount = 1;
+          finishFlight(true, "MAIL DELIVERED — BY AIR", "No strip, no landing: the sack fell true into the lantern ring.");
+        } else {
+          finishFlight(false, "THE SACK IS IN THE SEA", "The ring is small and the night is dark — the sack splashed outside the lanterns, and the Reach keeps it.");
+        }
+      }
+    }
     if (wasAirborne && plane.onGround) judgeTouchdown();
     if (!wasAirborne && !plane.onGround && !tookOffOnce) {
       tookOffOnce = true;
@@ -328,11 +443,18 @@ function frame(now) {
     dawn: weather ? dawnFrac(weather) : 0,
     viewDist: weather ? viewDistance(weather, plane.x, plane.z) : 9000,
     spotlight: spotlightOn,
+    sack,
   });
+
+  const site = run && run.drop ? dropSiteById(run.drop) : null;
+  const dropWindow = !!(site && sackAboard && plane && !plane.onGround && mode === "flying"
+    && Math.hypot(site.x - plane.x, site.z - plane.z) < site.radius * 2.2
+    && plane.y - Math.max(0, terrainHeight(plane.x, plane.z)) < 48);
+  const hudRun = run && run.drop ? { ...run, deliveries: [run.drop] } : run;
 
   const { W, H } = rendererSize();
   drawHud(fxCtx, W, H, {
-    mode, plane, run, save,
+    mode, plane, run: hudRun, save,
     selected, menuItems: menuItems(),
     target, targetDist, needleDeg,
     score, seconds,
@@ -340,7 +462,7 @@ function frame(now) {
     deliveredCount, islandName,
     message: message ? { text: message.text, ttl: clamp(message.ttl, 0, 1) } : null,
     dawnFrac: weather ? dawnFrac(weather) : 0,
-    view, spotlightOn, result, starsEarned,
+    view, spotlightOn, result, starsEarned, dropWindow,
   });
 }
 

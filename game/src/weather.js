@@ -43,6 +43,18 @@ export function viewDistance(w, x, z) {
   return 9000 - f * 8400;
 }
 
+// How rough the air is at a point, 0..1. Fog banks churn — the
+// murk is never still — and while dawn is breaking the first
+// thermals of the day stir over the water. Calm night air is 0;
+// the heart of a bank at dawn is a rough ride that works the
+// airframe and the pilot's arms.
+export function turbulenceAt(w, x, z) {
+  let t = fogAt(w, x, z) * 0.85;
+  const dawn = dawnFrac(w);
+  if (dawn > 0.03 && dawn < 0.97) t += 0.3;
+  return Math.min(1, t);
+}
+
 // 0 = deep night, 1 = dawn breaking. Only runs with a dawn clock
 // ever leave 0.
 export function dawnFrac(w) {

@@ -30,6 +30,7 @@ main.ts` copies the game and writes its dossier.)
 - **↑ ↓ / W S** — push / pull the stick. Pull climbs.
 - **← → / A D** — bank; on the ground they steer the roll-out.
 - **C** — chase / cockpit camera. **L** — landing spotlight.
+- **Space** — let the mail sack go (the pier drop only).
 - **Esc** — pause; from pause, **Q** abandons the run.
 
 Take off from Pelabuhan's amber strip, follow the gold needle on
@@ -40,6 +41,14 @@ speed (19–27 m/s) — and every litre still in the tank at the last
 stop is points. Off-strip landings on flat moor are rough and
 cost; the sea and the hillsides end the run.
 
+The airframe keeps the night's score too: the undercarriage has
+an integrity gauge, and every firm arrival bends it a little. A
+bent gear veers on the roll-out, and a gear bent too far folds on
+the next firm touchdown — so the pilot flies the damage home, not
+just the mail. The air itself pushes back as well: fog banks
+churn with turbulence, and the first thermals stir while dawn is
+breaking, so rough air is a route decision, not weather theatre.
+
 ## Tonight's runs
 
 1. **First Lantern** — one sack for Karang, across the water.
@@ -47,7 +56,11 @@ cost; the sea and the hillsides end the run.
    sleeping between them: inside it, only lantern colours carry.
 3. **The Far Light** — Batu then Jauh: the short strip, a
    crosswind, and a dawn clock. Finish before the sun does.
-4. **Free Night** — no sacks, no clock. The Reach is lit.
+4. **The Pier Drop** — Batu's pier has no strip at all: a ring of
+   rose lanterns floating on the water. The sack is let go from a
+   low pass and judged where it splashes — accuracy and nerve,
+   no landing.
+5. **Free Night** — no sacks, no clock. The Reach is lit.
 
 ## How it is built
 
@@ -55,8 +68,9 @@ Plain static files under `game/` — no libraries, no build step,
 no network. A hand-written WebGL renderer (moonlit sea with a
 specular glitter path, star dome and Milky Way, rotating
 lighthouse beams, a spotlight cone with its pool on the ground)
-and a hand-written flight model (thrust, drag, a stall, and fuel
-burn). Every module has one job:
+and a hand-written flight model (thrust, drag, a stall, fuel
+burn, a bendable undercarriage, and turbulence the stick has to
+answer). Every module has one job:
 
 - `game/src/reach.js` — the geography: islands, strips, ground.
 - `game/src/flight.js` — the powered flight model and the tank.

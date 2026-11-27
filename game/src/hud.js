@@ -113,24 +113,27 @@ export function drawHud(ctx, W, H, snap) {
   }
   }
 
-  // Right cluster: throttle, fuel, score, objective.
+  // Right cluster: throttle, fuel, gear, score, objective.
   if (snap.view !== "cockpit") {
   const rx = W - 232;
-  panel(ctx, rx, 52, 216, snap.target ? 138 : 104);
+  panel(ctx, rx, 52, 216, snap.target ? 162 : 128);
   text(ctx, "THR", rx + 14, 76, 11, "#8fa5bd");
   gaugeBar(ctx, rx + 52, 68, 120, p.throttle, "#e8b34b");
-  text(ctx, "FUEL", rx + 14, 102, 11, "#8fa5bd");
-  gaugeBar(ctx, rx + 52, 94, 120, p.fuel / snap.fuelStart, p.fuel / snap.fuelStart < 0.22 ? "#ff7a5c" : "#7ec8ff");
-  text(ctx, `${p.fuel.toFixed(0)} L`, rx + 180, 102, 12, "#eef4fb");
-  text(ctx, "SCORE", rx + 14, 126, 11, "#8fa5bd");
-  text(ctx, `${snap.score}`, rx + 66, 128, 17, "#ffc95e", "left", true);
-  text(ctx, fmtTime(snap.seconds), rx + 196, 126, 13, "#cfe0f2", "right");
+  text(ctx, "FUEL", rx + 14, 100, 11, "#8fa5bd");
+  gaugeBar(ctx, rx + 52, 92, 120, p.fuel / snap.fuelStart, p.fuel / snap.fuelStart < 0.22 ? "#ff7a5c" : "#7ec8ff");
+  text(ctx, `${p.fuel.toFixed(0)} L`, rx + 180, 100, 12, "#eef4fb");
+  text(ctx, "GEAR", rx + 14, 124, 11, "#8fa5bd");
+  gaugeBar(ctx, rx + 52, 116, 120, p.gear, p.gear < 0.35 ? "#ff7a5c" : p.gear < 0.7 ? "#e8b34b" : "#a8e6b0");
+  text(ctx, `${Math.round(p.gear * 100)}%`, rx + 180, 124, 12, p.gear < 0.7 ? "#ffb08a" : "#eef4fb");
+  text(ctx, "SCORE", rx + 14, 148, 11, "#8fa5bd");
+  text(ctx, `${snap.score}`, rx + 66, 150, 17, "#ffc95e", "left", true);
+  text(ctx, fmtTime(snap.seconds), rx + 196, 148, 13, "#cfe0f2", "right");
   if (snap.target) {
     const col = snap.target.lantern;
     const css = `rgb(${Math.round(col[0] * 255)},${Math.round(col[1] * 255)},${Math.round(col[2] * 255)})`;
-    text(ctx, "NEXT", rx + 14, 152, 11, "#8fa5bd");
-    text(ctx, snap.target.name, rx + 56, 154, 15, css, "left", true);
-    text(ctx, `${(snap.targetDist / 1000).toFixed(1)} km`, rx + 202, 152, 12, "#cfe0f2", "right");
+    text(ctx, "NEXT", rx + 14, 174, 11, "#8fa5bd");
+    text(ctx, snap.target.name, rx + 56, 176, 15, css, "left", true);
+    text(ctx, `${(snap.targetDist / 1000).toFixed(1)} km`, rx + 202, 176, 12, "#cfe0f2", "right");
   }
   if (snap.dawnFrac > 0.02 && snap.run.dawnSeconds) {
     text(ctx, "DAWN", 28, H - 44, 11, "#c9a0a8");
@@ -159,6 +162,10 @@ export function drawHud(ctx, W, H, snap) {
     panel(ctx, W / 2 - 240, 74, 480, 46, "rgba(10,18,30,0.72)");
     text(ctx, snap.message.text, W / 2, 103, 18, "#ffe9b8", "center", true);
     ctx.globalAlpha = 1;
+  }
+
+  if (snap.dropWindow) {
+    text(ctx, "SPACE — LET THE SACK GO", W / 2, H - 58, 19, "#ffe9b8", "center", true);
   }
 
   if (snap.view === "cockpit") drawDash(ctx, W, H, snap);
@@ -216,6 +223,7 @@ function drawDash(ctx, W, H, snap) {
   ctx.fillRect(tx - 4, ty + dh * 0.5 - th - 5, 20, 10);
   text(ctx, p.onGround ? "ON THE STRIP" : "AIRBORNE", W * 0.14, dy + 30, 13, "#cfe0f2");
   if (snap.spotlightOn) text(ctx, "SPOTLIGHT ON", W * 0.14, dy + 52, 13, "#ffe9b8");
+  if (p.gear < 0.7) text(ctx, "GEAR BENT", W * 0.14, dy + 74, 13, p.gear < 0.35 ? "#ff7a5c" : "#e8b34b", "left", true);
 }
 
 function starRow(ctx, n, x, y, size = 20) {
@@ -289,6 +297,7 @@ function drawHelp(ctx, W, H, snap) {
     ["← → or A D", "bank — on the ground they steer the roll-out"],
     ["C", "chase / cockpit camera"],
     ["L", "landing spotlight on / off"],
+    ["Space", "let the sack go — the pier drop only, low over the ring"],
     ["Esc", "pause — and from pause, save & quit to the office"],
     ["", ""],
     ["The needle", "the gold marker on the compass points at the next lit strip"],

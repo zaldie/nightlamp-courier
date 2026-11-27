@@ -12,6 +12,9 @@ export const SCORE = {
   onSpeedBonus: 100,     // touching between 19 and 27 m/s
   fuelPerLitre: 12,      // every litre still in the tank at the end
   roughPenalty: 220,     // off the strip but on the island, rolling
+  dropDelivered: 400,    // the pier sack lands inside the lantern ring
+  dropAccuracyMax: 300,  // scaled by how close to the ring's heart it splashes
+  dropLowBonus: 150,     // let go below 30 m — low and brave
 };
 
 export const RUNS = [
@@ -40,13 +43,25 @@ export const RUNS = [
   {
     id: "far-light",
     name: "3 · The Far Light",
-    brief: "Batu's rose, then Jauh's violet at the edge of the Reach — the short strip, a crosswind, and dawn coming. Three sacks, no waste.",
+    brief: "Batu's rose, then Jauh's violet at the edge of the Reach — the short strip, a crosswind, and dawn coming. Two sacks, no waste.",
     deliveries: ["batu", "jauh"],
     fuel: 44,
     wind: [5.5, 2.8],
     fogBanks: [{ x: 1200, z: -2100, radius: 1300, density: 0.85 }],
     dawnSeconds: 720,
     starScores: [1200, 1800, 2400],
+  },
+  {
+    id: "pier-drop",
+    name: "4 · The Pier Drop",
+    brief: "Batu's pier has no strip — a ring of rose lanterns on the water. One sack, let go from a low pass over the ring: Space releases it, and the sea judges where it falls.",
+    deliveries: [],
+    drop: "batu-pier",
+    fuel: 40,
+    wind: [4.5, -2.0],
+    fogBanks: [],
+    dawnSeconds: 0,
+    starScores: [650, 900, 1100],
   },
 ];
 

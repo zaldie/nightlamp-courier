@@ -25,6 +25,8 @@ export function createPlane(x, y, z, heading, fuel) {
     speed: 0, verticalSpeed: 0,
     throttle: 0, rpm: 0,
     fuel, stalled: false, onGround: true,
+    gear: 1, // undercarriage integrity 0..1 — hard arrivals bend it
+    gustPhase: 0, // the turbulence clock, so gusts feel rolling, not random
     aileron: 0, elevator: 0, // surface deflections, for the renderer
   };
 }
@@ -56,6 +58,12 @@ export function stepPlane(p, input, dt, groundY) {
     p.verticalSpeed = 0;
     // Steering on the ground is by rudder-through-roll keys, gentle.
     p.heading += (input.roll || 0) * dt * clamp(p.speed / 26, 0, 1) * 0.55;
+    // A bent gear pulls: the worse the bend, the stronger she veers
+    // while rolling fast, and the pilot steers against it.
+    if (p.gear < 0.55 && p.speed > 6) {
+      p.gustPhase += dt * 2.2;
+      p.heading += Math.sin(p.gustPhase) * (0.55 - p.gear) * dt * clamp(p.speed / 30, 0, 1) * 0.5;
+    }
     p.pitch = 0;
     if (p.speed > PLANE.rotateSpeed && (input.pitch || 0) < -0.25) {
       p.onGround = false;
@@ -65,10 +73,18 @@ export function stepPlane(p, input, dt, groundY) {
     return;
   }
 
+  // Turbulence: rough air works the wings whether the pilot asks
+  // or not — a rolling buffet on roll and pitch that the stick has
+  // to keep answering.
+  const gust = clamp(input.gust || 0, 0, 1);
+  p.gustPhase += dt * (5.2 + gust * 3.5);
+  const rollKick = Math.sin(p.gustPhase * 1.31) * 0.17 * gust + Math.sin(p.gustPhase * 2.87) * 0.06 * gust;
+  const pitchKick = Math.sin(p.gustPhase * 1.93 + 1.2) * 0.05 * gust;
+
   // Attitude: pitch and roll chase the stick, rate-limited.
-  const targetPitch = (input.pitch || 0) * -0.52;
+  const targetPitch = (input.pitch || 0) * -0.52 + pitchKick;
   p.pitch += clamp(targetPitch - p.pitch, -dt * 0.85, dt * 0.85);
-  const targetRoll = (input.roll || 0) * 0.95;
+  const targetRoll = (input.roll || 0) * 0.95 + rollKick;
   p.roll += clamp(targetRoll - p.roll, -dt * 1.9, dt * 1.9);
 
   // Coordinated turn: bank makes the heading, speed makes it honest.
@@ -84,7 +100,7 @@ export function stepPlane(p, input, dt, groundY) {
   // Vertical: the flight path wants sin(pitch) of the speed; below
   // the stall the wing stops arguing and the nose-heavy sink grows.
   p.stalled = p.speed < PLANE.stallSpeed;
-  let climb = Math.sin(p.pitch) * p.speed;
+  let climb = Math.sin(p.pitch) * p.speed + Math.sin(p.gustPhase * 2.41) * 1.15 * gust;
   if (p.stalled) climb -= (PLANE.stallSpeed - p.speed) * 0.85;
   p.verticalSpeed += (climb - p.verticalSpeed) * Math.min(1, dt * 2.6);
 

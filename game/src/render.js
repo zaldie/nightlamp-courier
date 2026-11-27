@@ -5,7 +5,7 @@
 // No libraries; three small shader programs (lit, sky, sprite) and
 // one flat additive program for beams and light cones.
 
-import { WORLD_HALF, ISLANDS, terrainHeight, surfaceKind } from "./reach.js";
+import { WORLD_HALF, ISLANDS, DROP_SITES, terrainHeight, surfaceKind } from "./reach.js";
 import { MeshBuilder, buildGroundGeometry } from "./mesh.js";
 import { buildPlaneGeometries, PLANE_LIGHTS } from "./plane.js";
 
@@ -320,6 +320,23 @@ export function createRenderer(gl, fx) {
     }
   }
   for (const t of towerTops) staticLights.push({ x: t.x, y: t.y, z: t.z, color: [1, 0.9, 0.7], size: 7, kind: "lamp" });
+  // The pier's lantern ring, floating on the water: the one target
+  // in the Reach that is a circle to fall into, not a strip to land on.
+  for (const site of DROP_SITES) {
+    const n = 12;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      staticLights.push({ x: site.x + Math.cos(a) * site.radius, y: 2.2, z: site.z + Math.sin(a) * site.radius, color: site.lantern, size: 4.4, kind: "lamp" });
+    }
+    staticLights.push({ x: site.x, y: 2.6, z: site.z, color: site.lantern, size: 3.4, kind: "lamp" });
+  }
+
+  // The mail sack itself: a small canvas-brown box with a paler
+  // strap, drawn only while one is falling.
+  const sackB = new MeshBuilder();
+  sackB.box(0, 0, 0, 1.5, 1.1, 1.9, [0.42, 0.33, 0.2], 0.02);
+  sackB.box(0, 0.58, 0, 1.56, 0.14, 0.5, [0.62, 0.52, 0.36], 0.02);
+  const sackMesh = upload(sackB.build());
 
   function resize() {
     const w = gl.canvas.clientWidth || window.innerWidth;
@@ -527,6 +544,14 @@ export function createRenderer(gl, fx) {
       }
     }
 
+    // The falling sack, tumbling slowly as it drops.
+    if (snapshot.sack) {
+      const s = snapshot.sack;
+      const sb = basisHPR(time * 0.7, -0.4, time * 0.9);
+      const sackModel = mModel(s.x, s.y, s.z, sb.right, sb.up, sb.back, 1.7);
+      drawMesh(sackMesh, mMul(viewProj, sackModel), sackModel);
+    }
+
     // Sprites: static lights + the plane's own lights.
     sCount = 0;
     const pulse = 0.85 + Math.sin(time * 2.3) * 0.15;
@@ -535,6 +560,10 @@ export function createRenderer(gl, fx) {
       if (d > viewDist * 1.05) continue;
       const a = L.kind === "window" ? 0.75 : pulse;
       pushSprite(L.x, L.y, L.z, L.size, L.size, L.color[0], L.color[1], L.color[2], a);
+    }
+    if (snapshot.sack) {
+      // A small warm blink on the sack so the eye can follow it down.
+      pushSprite(snapshot.sack.x, snapshot.sack.y + 0.8, snapshot.sack.z, 2.4, 2.4, 1, 0.8, 0.5, 0.9);
     }
     if (view !== "cockpit") {
       for (const L of PLANE_LIGHTS) {

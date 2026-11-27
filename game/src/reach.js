@@ -52,6 +52,22 @@ export const ISLANDS = [
 
 export const HOME = ISLANDS[0];
 
+// The one address in the Reach with no strip: Batu's pier, a ring
+// of rose lanterns floating on the water south of the island. Mail
+// for the pier is not landed — it is let go from a low pass and
+// judged where it splashes.
+export const DROP_SITES = [
+  {
+    id: "batu-pier", name: "Batu Pier", island: "batu",
+    x: -1300, z: -2020, radius: 55,
+    lantern: [1.0, 0.45, 0.75], // rose, like its island
+  },
+];
+
+export function dropSiteById(id) {
+  return DROP_SITES.find((s) => s.id === id) || null;
+}
+
 export function islandById(id) {
   return ISLANDS.find((i) => i.id === id) || HOME;
 }
