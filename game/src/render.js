@@ -150,7 +150,15 @@ function groundColorAt(x, z, h) {
   }
   const broad = Math.sin(x * 0.0014 + Math.sin(z * 0.0011) * 2.1) * Math.cos(z * 0.0013 + Math.sin(x * 0.0009) * 1.7);
   const grain = Math.sin(x * 0.021 + z * 0.017) * Math.sin(z * 0.019 - x * 0.013);
-  const f = 1 + broad * (kind === "sea" ? 0.05 : 0.14) + grain * (kind === "sea" ? 0 : 0.05);
+  let f = 1 + broad * (kind === "sea" ? 0.05 : 0.19) + grain * (kind === "sea" ? 0 : 0.07);
+  if (kind === "sea") {
+    // A faint chart graticule on the water, every 500 m — the
+    // Reach as the office draws it on the map, moonlit just
+    // enough to hold the eye between the islands.
+    const mx = ((x % 500) + 500) % 500, mz = ((z % 500) + 500) % 500;
+    const d = Math.min(mx, 500 - mx, mz, 500 - mz);
+    if (d < 30) f *= 1 + (1 - d / 30) * 0.38;
+  }
   return [base[0] * f, base[1] * f, base[2] * f, base[3]];
 }
 
@@ -327,9 +335,9 @@ export function createRenderer(gl, fx) {
       staticLights.push({ x, y: terrainHeight(x, z) + 1.8, z, color: col, size: 4.6, kind: "end" });
     }
     // Village windows: a warm scatter near the island's heart.
-    const n = isl.home ? 48 : 27;
+    const n = isl.home ? 72 : 44;
     for (let k = 0; k < n; k++) {
-      const a = ((k * 7919) % 628) / 100, r = 90 + ((k * 104729) % 380);
+      const a = ((k * 7919) % 628) / 100, r = 90 + ((k * 104729) % 430);
       const x = isl.x + Math.cos(a) * r, z = isl.z + Math.sin(a) * r * 0.8 + 120;
       const gy = terrainHeight(x, z);
       if (gy < 4) continue;
@@ -360,6 +368,15 @@ export function createRenderer(gl, fx) {
         x: -7600 + rnd() * 15200, z: -7600 + rnd() * 15200,
         y: 250 + rnd() * 190, w: 650 + rnd() * 650, h: 80 + rnd() * 90,
         a: 0.05 + rnd() * 0.05,
+      });
+    }
+    // And a lower deck of wisps, near the Courier's own height —
+    // the layer a night pilot actually threads.
+    for (let i = 0; i < 9; i++) {
+      clouds.push({
+        x: -7600 + rnd() * 15200, z: -7600 + rnd() * 15200,
+        y: 110 + rnd() * 70, w: 380 + rnd() * 320, h: 46 + rnd() * 34,
+        a: 0.05 + rnd() * 0.035,
       });
     }
   }
@@ -485,7 +502,7 @@ export function createRenderer(gl, fx) {
       cam = {
         x: plane.x - pb.fwd[0] * 19 + pb.up[0] * 6.2,
         y: plane.y - pb.fwd[1] * 19 + pb.up[1] * 6.2,
-        z: plane.z - pb.fwd[2] * 19 + pb.fwd[2] * 6.2,
+        z: plane.z - pb.fwd[2] * 19 + pb.up[2] * 6.2,
       };
       const tx = plane.x + pb.fwd[0] * 40, ty = plane.y + pb.fwd[1] * 40, tz = plane.z + pb.fwd[2] * 40;
       let f = [tx - cam.x, ty - cam.y, tz - cam.z];

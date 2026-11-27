@@ -336,6 +336,7 @@ function applyShotScene(name) {
     }
   }
   plane.pitch = sc.pitch;
+  if (sc.roll !== undefined) plane.roll = sc.roll;
   plane.speed = sc.speed;
   plane.throttle = sc.throttle;
   plane.rpm = sc.throttle;
