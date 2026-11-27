@@ -31,7 +31,13 @@ void main() {
   vec3 n = normalize(vNormalW);
   if (!gl_FrontFacing) n = -n;
   float diff = clamp(dot(n, uMoonDir) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 col = vColor * uTint * (uAmbient + uMoonColor * diff);
+  // Procedural surface detail, computed per fragment from the
+  // world position: two crossed waves and a fine grain, so no
+  // lit surface — moor, rock, rooftop or water — ever renders
+  // as a flat card again.
+  float det = 0.90 + 0.10 * sin(vWorld.x * 0.83 + sin(vWorld.z * 0.71) * 2.0) * sin(vWorld.z * 0.97 + sin(vWorld.x * 0.59) * 2.0)
+    + 0.05 * sin(vWorld.x * 3.1 + vWorld.z * 2.7) * sin(vWorld.z * 3.4 - vWorld.x * 2.9);
+  vec3 col = vColor * uTint * (uAmbient + uMoonColor * diff) * det;
   vec3 vdir = normalize(uCamPos - vWorld);
   vec3 hv = normalize(vdir + uMoonDir);
   col += uMoonColor * pow(max(dot(n, hv), 0.0), 60.0) * vSpec * 1.25;
@@ -60,8 +66,8 @@ void main() {
   vec3 col = mix(hor, deep, pow(clamp(y, 0.0, 1.0), 0.55));
   if (y < 0.0) col = mix(hor, hor * 0.55, clamp(-y * 3.0, 0.0, 1.0));
   float md = dot(dir, uMoonDir);
-  col += vec3(0.75, 0.82, 0.95) * pow(max(md, 0.0), 260.0) * 1.5;         // moon disc
-  col += vec3(0.5, 0.58, 0.75) * pow(max(md, 0.0), 18.0) * 0.18;          // moon halo
+  col += vec3(0.75, 0.82, 0.95) * pow(max(md, 0.0), 620.0) * 1.6;         // moon disc
+  col += vec3(0.5, 0.58, 0.75) * pow(max(md, 0.0), 30.0) * 0.13;          // moon halo
   // The aurora over the northern water: tall curtains of green
   // and violet at the far end of the Reach, with a bright lower
   // lip and slow vertical rays that shimmer and breathe — the
@@ -254,6 +260,53 @@ export function createRenderer(gl, fx) {
     return { x: tx, y: terrainHeight(tx, tz) + 36, z: tz };
   });
 
+  // Harbour towns: real building geometry clustered around each
+  // island's heart, kept clear of the strip corridor — dark
+  // slate bodies the moon can rake across, with lit windows
+  // gathered into the static lights below. A night approach
+  // should cross a town, not an empty hill.
+  const townB = new MeshBuilder();
+  const townLights = [];
+  for (const isl of ISLANDS) {
+    const st = isl.strip;
+    const fx = Math.sin(st.heading), fz = -Math.cos(st.heading);
+    const rx = -fz, rz = fx;
+    const n = isl.home ? 96 : 66;
+    for (let k = 0; k < n; k++) {
+      const a = ((k * 7919 + 137) % 628) / 100;
+      // Two rings: a tight harbour ring near the strip and the
+      // wider scatter on the slopes behind it.
+      const r = k % 2 === 0 ? 70 + ((k * 104729 + 57) % 210) : 240 + ((k * 104729 + 57) % 300);
+      const x = isl.x + Math.cos(a) * r, z = isl.z + Math.sin(a) * r * 0.8 + 120;
+      const gy = terrainHeight(x, z);
+      if (gy < 4) continue;
+      // Keep the strip corridor and its margins clear.
+      const along = (x - st.x) * fx + (z - st.z) * fz;
+      const lat = (x - st.x) * rx + (z - st.z) * rz;
+      if (Math.abs(along) < st.length / 2 + 46 && Math.abs(lat) < st.width / 2 + 34) continue;
+      const w = 13 + ((k * 31) % 12), d = 12 + ((k * 47) % 11);
+      const h = (isl.home ? 9 : 7) + ((k * 53) % (isl.home ? 19 : 13));
+      const shade = 0.8 + ((k * 17) % 10) * 0.05;
+      const warm = ((k * 13) % 10) * 0.008;
+      townB.box(x, gy + h / 2 - 1, z, w, h, d, [(0.21 + warm) * shade, 0.23 * shade, 0.29 * shade], 0.06, ((k * 29) % 40) / 100);
+      // Lit windows on both long faces, a handful per building.
+      const rows = Math.max(1, Math.floor(h / 5));
+      let lit = 0;
+      for (let wy = 0; wy < rows && lit < 6; wy++) {
+        for (let wx = 0; wx < 3 && lit < 6; wx++) {
+          if ((k * 7 + wy * 3 + wx) % 3 === 0) continue;
+          const side = (wx + wy) % 2 === 0 ? 1 : -1;
+          townLights.push({
+            x: x + (wx - 1) * (w / 3.4), y: gy + 3 + wy * 4.6, z: z + side * (d / 2 + 0.6),
+            color: [1, 0.76, 0.42], size: 2.6, kind: "window",
+          });
+          lit++;
+        }
+      }
+    }
+  }
+  const towns = upload(townB.build());
+
   // A beam cone: apex at origin, opening along +X, length 900.
   const beamB = new MeshBuilder();
   {
@@ -287,7 +340,7 @@ export function createRenderer(gl, fx) {
   const disc = upload(discB.build());
 
   // --- Sprites: one dynamic buffer, rebuilt per frame ---
-  const MAXS = 900;
+  const MAXS = 2400;
   const sPos = new Float32Array(MAXS * 3), sCorner = new Float32Array(MAXS * 8), sSize = new Float32Array(MAXS * 2), sCol = new Float32Array(MAXS * 4);
   const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
   let sCount = 0;
@@ -365,6 +418,7 @@ export function createRenderer(gl, fx) {
     }
   }
   for (const t of towerTops) staticLights.push({ x: t.x, y: t.y, z: t.z, color: [1, 0.9, 0.7], size: 7, kind: "lamp" });
+  for (const L of townLights) staticLights.push(L);
   // The pier's lantern ring, floating on the water: the one target
   // in the Reach that is a circle to fall into, not a strip to land on.
   for (const site of DROP_SITES) {
@@ -568,13 +622,14 @@ export function createRenderer(gl, fx) {
     gl.useProgram(lit.p);
     gl.uniform3f(litU.uMoonDir, MOON_DIR[0], MOON_DIR[1], MOON_DIR[2]);
     gl.uniform3f(litU.uMoonColor, 0.66 + dawn * 0.3, 0.68 + dawn * 0.22, 0.78);
-    gl.uniform3f(litU.uAmbient, 0.33 + dawn * 0.15, 0.37 + dawn * 0.12, 0.47 + dawn * 0.06);
+    gl.uniform3f(litU.uAmbient, 0.41 + dawn * 0.15, 0.45 + dawn * 0.12, 0.55 + dawn * 0.06);
     gl.uniform3f(litU.uFogColor, fogColor[0], fogColor[1], fogColor[2]);
     gl.uniform1f(litU.uFogNear, fogNear);
     gl.uniform1f(litU.uFogFar, fogFar);
     gl.uniform3f(litU.uCamPos, cam.x, cam.y, cam.z);
     drawMesh(ground, viewProj, IDENT);
     drawMesh(towers, viewProj, IDENT);
+    drawMesh(towns, viewProj, IDENT);
 
     // Lighthouse beams, sweeping.
     for (let i = 0; i < towerTops.length; i++) {
