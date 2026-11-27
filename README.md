@@ -38,8 +38,12 @@ the compass to the next island, and put her down on its lanterns.
 A delivery scores for the sack itself, for a gentle touch (sink
 under −1.6 m/s), for the centreline, and for arriving at the right
 speed (19–27 m/s) — and every litre still in the tank at the last
-stop is points. Off-strip landings on flat moor are rough and
-cost; the sea and the hillsides end the run.
+stop is points. The mail is fragile too: arrive harder than
+−4.2 m/s and the sack bursts on the strip, delivered at a
+discount. Off-strip landings on flat moor are rough and cost;
+the sea and the hillsides end the run. Through the night the
+office radios its warnings — murk ahead, mind the tank, the sky
+is paling — each about a decision the pilot still owns.
 
 The airframe keeps the night's score too: the undercarriage has
 an integrity gauge, and every firm arrival bends it a little. A
