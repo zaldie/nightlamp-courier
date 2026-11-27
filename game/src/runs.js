@@ -12,6 +12,7 @@ export const SCORE = {
   onSpeedBonus: 100,     // touching between 19 and 27 m/s
   fuelPerLitre: 12,      // every litre still in the tank at the end
   roughPenalty: 220,     // off the strip but on the island, rolling
+  burstPenalty: 150,     // the sack itself bursts on a hard arrival
   dropDelivered: 400,    // the pier sack lands inside the lantern ring
   dropAccuracyMax: 300,  // scaled by how close to the ring's heart it splashes
   dropLowBonus: 150,     // let go below 30 m — low and brave

@@ -7,7 +7,7 @@
 
 import { ISLANDS, HOME, islandById, DROP_SITES, dropSiteById, terrainHeight, surfaceKind, toStripFrame, onStrip } from "./reach.js";
 import { createPlane, stepPlane, PLANE } from "./flight.js";
-import { createWeather, stepWeather, viewDistance, dawnFrac, turbulenceAt } from "./weather.js";
+import { createWeather, stepWeather, viewDistance, dawnFrac, turbulenceAt, fogAt } from "./weather.js";
 import { RUNS, FREE_NIGHT, SCORE, starsFor } from "./runs.js";
 import { createControls } from "./controls.js";
 import { loadSave, recordRun } from "./ledger.js";
@@ -65,6 +65,7 @@ let dropVerdict = null; // { timer, hit, pts, label } — a breath before the re
 let track = []; // the night's flown line, [x, z] samples for the debrief map
 let trackTimer = 0;
 let gateIndex = 0; // the gates run: which lantern gate is next
+let radio = {}; // the night office's warnings, each given once per run
 
 function islandName(id) {
   const site = dropSiteById(id);
@@ -108,6 +109,7 @@ function startRun(r) {
   track = [];
   trackTimer = 0;
   gateIndex = 0;
+  radio = {};
   view = "chase";
   mode = "flying";
   controls.setEnabled(true);
@@ -196,6 +198,9 @@ function judgeTouchdown() {
       let pts = SCORE.delivered;
       const parts = ["delivered"];
       if (vs >= -1.6) { pts += SCORE.gentleBonus; parts.push("gentle"); }
+      // The mail is not cargo-proof: arrive hard enough and the
+      // sack bursts on the strip — delivered, but at a discount.
+      if (vs < -4.2) { pts -= SCORE.burstPenalty; parts.push("sack burst on arrival"); }
       const f = toStripFrame(stripIsland.strip, plane.x, plane.z);
       if (Math.abs(f.across) <= stripIsland.strip.width / 4) { pts += SCORE.centreBonus; parts.push("on the centreline"); }
       if (spd >= 19 && spd <= 27) { pts += SCORE.onSpeedBonus; parts.push("at the right speed"); }
@@ -441,6 +446,20 @@ function frame(now) {
     trackTimer += dt;
     if (trackTimer > 0.5) { trackTimer = 0; if (track.length < 900) track.push([plane.x, plane.z]); }
     stepSack(dt);
+    // The night office radios what the sky is doing — once per
+    // warning, and always about a decision the pilot still owns.
+    if (!radio.fog && weather.banks.length && fogAt(weather, plane.x, plane.z) > 0.35) {
+      radio.fog = true;
+      postMessage("OFFICE — murk ahead, Courier. Lamps only in there.");
+    }
+    if (!radio.fuel && run !== FREE_NIGHT && plane.fuel < run.fuel * 0.3) {
+      radio.fuel = true;
+      postMessage("OFFICE — mind the tank, Courier.");
+    }
+    if (!radio.dawn && run.dawnSeconds && dawnFrac(weather) > 0.5) {
+      radio.dawn = true;
+      postMessage("OFFICE — sky's paling out there. Bring her home.");
+    }
     if (dropVerdict) {
       dropVerdict.timer -= dt;
       if (dropVerdict.timer <= 0) {
