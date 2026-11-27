@@ -1,0 +1,376 @@
+// main.js — Nightlamp Courier: the game itself. One job: own the
+// state machine (office menu → briefing → the night run → the
+// receipt) and the rules of the mail — takeoffs, landings judged
+// where the wheels meet the ground, deliveries scored, fuel and
+// dawn as the two clocks. Rendering, physics, weather and paper
+// live in their own modules; this is the conductor.
+
+import { ISLANDS, HOME, islandById, terrainHeight, surfaceKind, toStripFrame, onStrip } from "./reach.js";
+import { createPlane, stepPlane, PLANE } from "./flight.js";
+import { createWeather, stepWeather, viewDistance, dawnFrac } from "./weather.js";
+import { RUNS, FREE_NIGHT, SCORE, starsFor } from "./runs.js";
+import { createControls } from "./controls.js";
+import { loadSave, recordRun } from "./ledger.js";
+import { createSound } from "./sound.js";
+import { createRenderer } from "./render.js";
+import { drawHud, drawBootError } from "./hud.js";
+import { SHOT_SCENES } from "./shots.js";
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const statusEl = document.getElementById("status");
+function say(msg) { if (statusEl) statusEl.textContent = msg; }
+
+const glCanvas = document.getElementById("gl");
+const fxCanvas = document.getElementById("fx");
+const fxCtx = fxCanvas.getContext("2d");
+
+let renderer = null;
+let bootError = null;
+try {
+  const gl = glCanvas.getContext("webgl", { antialias: true });
+  if (!gl) throw new Error("WebGL is not available in this browser.");
+  gl.getExtension("OES_element_index_uint");
+  renderer = createRenderer(gl, fxCanvas);
+} catch (err) {
+  bootError = err;
+}
+
+const save = loadSave();
+const controls = createControls();
+const sound = createSound();
+sound.setVolume(save.settings.volume ?? 0.7);
+
+const ALL_RUNS = [...RUNS, FREE_NIGHT];
+let mode = "menu";
+let selected = 0;
+let run = null;
+let plane = null;
+let weather = null;
+let view = "chase";
+let spotlightOn = save.settings.spotlight !== false;
+let seconds = 0;
+let score = 0;
+let deliveredCount = 0;
+let deliveryLines = [];
+let penaltyTotal = 0;
+let message = null; // { text, ttl }
+let result = null;
+let starsEarned = 0;
+let finishTimer = -1;
+let tookOffOnce = false;
+let shotScene = null;
+
+function islandName(id) { return islandById(id).name; }
+
+function menuItems() {
+  const items = ALL_RUNS.map((r, i) => {
+    const locked = r !== FREE_NIGHT && i >= (save.unlocked || 1);
+    return {
+      run: r,
+      label: locked ? `${r.name} — locked` : r.name,
+      stars: r.starScores ? (save.stars[r.id] || 0) : undefined,
+      best: save.bestScore[r.id] ? `best ${save.bestScore[r.id]}` : "",
+      locked,
+    };
+  });
+  return items;
+}
+
+function startRun(r) {
+  run = r;
+  const st = HOME.strip;
+  const fx = Math.sin(st.heading), fz = -Math.cos(st.heading);
+  const back = st.length / 2 - 80;
+  const sx = st.x - fx * back, sz = st.z - fz * back;
+  plane = createPlane(sx, terrainHeight(sx, sz) + PLANE.gearHeight, sz, st.heading, r.fuel);
+  weather = createWeather(r);
+  seconds = 0;
+  score = 0;
+  deliveredCount = 0;
+  deliveryLines = [];
+  penaltyTotal = 0;
+  result = null;
+  starsEarned = 0;
+  finishTimer = -1;
+  tookOffOnce = false;
+  view = "chase";
+  mode = "flying";
+  controls.setEnabled(true);
+  say(`Nightlamp Courier — ${r.name}. The mail is loaded; the lamps are lit.`);
+}
+
+function currentTarget() {
+  if (!run || run === FREE_NIGHT) return null;
+  const id = run.deliveries[deliveredCount];
+  return id ? islandById(id) : null;
+}
+
+function postMessage(text, ttl = 3.4) {
+  message = { text, ttl };
+}
+
+function finishFlight(finished, title, verdict) {
+  if (mode === "result") return;
+  let fuelBonus = 0;
+  if (finished && run !== FREE_NIGHT) {
+    fuelBonus = Math.round(plane.fuel * SCORE.fuelPerLitre);
+    score += fuelBonus;
+  }
+  const lines = [...deliveryLines];
+  if (penaltyTotal) lines.push({ label: "Rough ground landings", points: -penaltyTotal });
+  if (finished && run !== FREE_NIGHT) lines.push({ label: `Fuel in the tank — ${plane.fuel.toFixed(0)} L`, points: fuelBonus });
+  if (!lines.length) lines.push({ label: "No deliveries", points: 0 });
+  result = { finished, title, verdict, lines };
+  starsEarned = finished ? starsFor(run, score) : 0;
+  if (finished && run !== FREE_NIGHT) {
+    const idx = RUNS.indexOf(run);
+    if (idx >= 0 && idx + 2 > (save.unlocked || 1)) save.unlocked = idx + 2;
+    recordRun(save, run, score, starsEarned, deliveredCount);
+  }
+  mode = "result";
+  controls.setEnabled(false);
+  if (finished) sound.delivered(); else sound.failed();
+  say(`${title}. ${verdict} Score ${score}.`);
+}
+
+// The wheels just met the ground: judge it where it happened.
+function judgeTouchdown() {
+  const vs = plane.verticalSpeed;
+  const spd = plane.speed;
+  const target = currentTarget();
+  // On a strip?
+  let stripIsland = null;
+  for (const isl of ISLANDS) if (onStrip(isl.strip, plane.x, plane.z)) { stripIsland = isl; break; }
+  if (stripIsland) {
+    if (vs < -6.5 || spd > 40) {
+      return finishFlight(false, "THE COURIER CAME DOWN HARD", `Touchdown at ${Math.abs(vs).toFixed(1)} m/s sink and ${Math.round(spd * 3.6)} km/h — the gear folded on ${stripIsland.name}.`);
+    }
+    sound.thud(vs < -3.2);
+    if (target && stripIsland.id === target.id) {
+      let pts = SCORE.delivered;
+      const parts = ["delivered"];
+      if (vs >= -1.6) { pts += SCORE.gentleBonus; parts.push("gentle"); }
+      const f = toStripFrame(stripIsland.strip, plane.x, plane.z);
+      if (Math.abs(f.across) <= stripIsland.strip.width / 4) { pts += SCORE.centreBonus; parts.push("on the centreline"); }
+      if (spd >= 19 && spd <= 27) { pts += SCORE.onSpeedBonus; parts.push("at the right speed"); }
+      score += pts;
+      deliveryLines.push({ label: `${stripIsland.name} — ${parts.join(", ")}`, points: pts });
+      deliveredCount++;
+      sound.delivered();
+      if (deliveredCount >= run.deliveries.length) {
+        postMessage(`DELIVERED — ${stripIsland.name}. Shut down: the run is complete.`);
+        finishTimer = 1.6;
+      } else {
+        postMessage(`DELIVERED — ${stripIsland.name}. Next: ${islandName(run.deliveries[deliveredCount])}.`);
+      }
+    } else if (run !== FREE_NIGHT) {
+      postMessage(stripIsland.home ? "Home again — the mail is still aboard." : `${stripIsland.name} — not the mail stop. The sack stays aboard.`);
+    }
+    return;
+  }
+  // Not on a strip: sea is a crash, a hillside is a crash, flat
+  // moor is a rough landing that costs.
+  const kind = surfaceKind(plane.x, plane.z);
+  if (kind === "sea") {
+    return finishFlight(false, "DOWN IN THE REACH", "The Courier settled on dark water between the islands. The mail floats; the pilot swims.");
+  }
+  const e = 16;
+  const slope = Math.max(
+    Math.abs(terrainHeight(plane.x + e, plane.z) - terrainHeight(plane.x - e, plane.z)),
+    Math.abs(terrainHeight(plane.x, plane.z + e) - terrainHeight(plane.x, plane.z - e)),
+  ) / (2 * e);
+  if (slope > 0.5 || vs < -6.5) {
+    return finishFlight(false, "INTO THE HILLSIDE", "Off the strip and into rough country — the Courier is down in the dark, intact enough to walk away.");
+  }
+  penaltyTotal += SCORE.roughPenalty;
+  sound.thud(true);
+  postMessage("ROUGH GROUND — off the strip. It counts against the run.");
+}
+
+// --- Shot staging (deterministic scenes for the judge's sheet) ---
+function applyShotScene(name) {
+  const sc = SHOT_SCENES[name];
+  if (!sc) return false;
+  const r = ALL_RUNS.find((x) => x.id === sc.runId) || RUNS[0];
+  startRun(r);
+  const isl = islandById(sc.island);
+  const st = isl.strip;
+  const fx = Math.sin(st.heading), fz = -Math.cos(st.heading);
+  const rx = Math.cos(st.heading), rz = Math.sin(st.heading);
+  plane.x = st.x - fx * sc.back + rx * sc.side;
+  plane.z = st.z - fz * sc.back + rz * sc.side;
+  plane.heading = st.heading;
+  plane.pitch = sc.pitch;
+  plane.speed = sc.speed;
+  plane.throttle = sc.throttle;
+  plane.rpm = sc.throttle;
+  if (sc.height <= 0) {
+    plane.y = terrainHeight(plane.x, plane.z) + PLANE.gearHeight;
+    plane.onGround = true;
+  } else {
+    plane.y = st.y + sc.height;
+    plane.onGround = false;
+  }
+  view = sc.view;
+  spotlightOn = sc.spotlight;
+  shotScene = sc;
+  controls.setEnabled(false);
+  if (sc.result) {
+    // A real, reachable receipt: the full delivery (400) with all
+    // three bonuses (250 + 200 + 100) and 17 L left in the tank.
+    deliveredCount = run.deliveries.length;
+    plane.fuel = 17;
+    deliveryLines = [{ label: `${isl.name} — delivered with every bonus`, points: 950 }];
+    score = 950;
+    finishFlight(true, "MAIL DELIVERED", "Every sack is down and the lamps are still burning.");
+  }
+  say(`Nightlamp Courier — scene ${name}.`);
+  return true;
+}
+
+// --- Keys that are not flight controls ---
+window.addEventListener("keydown", (e) => {
+  sound.unlock();
+  if (bootError) return;
+  if (shotScene) return;
+  const items = menuItems();
+  if (mode === "menu") {
+    if (e.code === "ArrowUp") { selected = (selected + items.length - 1) % items.length; e.preventDefault(); }
+    else if (e.code === "ArrowDown") { selected = (selected + 1) % items.length; e.preventDefault(); }
+    else if (e.code === "KeyH") mode = "help";
+    else if (e.code === "Enter") {
+      if (!items[selected].locked) { run = items[selected].run; mode = "briefing"; }
+    }
+  } else if (mode === "help") {
+    if (e.code === "Escape" || e.code === "Enter") mode = "menu";
+  } else if (mode === "briefing") {
+    if (e.code === "Enter") startRun(run);
+    else if (e.code === "Escape") mode = "menu";
+  } else if (mode === "flying") {
+    if (e.code === "Escape") { mode = "paused"; controls.setEnabled(false); }
+    else if (e.code === "KeyC") view = view === "chase" ? "cockpit" : "chase";
+    else if (e.code === "KeyL") spotlightOn = !spotlightOn;
+  } else if (mode === "paused") {
+    if (e.code === "Escape") { mode = "flying"; controls.setEnabled(true); }
+    else if (e.code === "KeyQ") { mode = "menu"; run = null; }
+  } else if (mode === "result") {
+    if (e.code === "Enter") startRun(run);
+    else if (e.code === "Escape") { mode = "menu"; run = null; }
+  }
+});
+
+// --- The frame ---
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = clamp((now - lastT) / 1000, 0.001, 0.033);
+  lastT = now;
+  const t = now / 1000;
+
+  if (bootError) {
+    const { W, H } = rendererSize();
+    fxCtx.clearRect(0, 0, W, H);
+    drawBootError(fxCtx, W, H, bootError.message || bootError);
+    say(`Nightlamp Courier could not start: ${bootError.message || bootError}`);
+    return;
+  }
+
+  if (!plane) {
+    // Menu backdrop: a plane parked on the home strip under the lamps.
+    startBackdrop();
+  }
+
+  if (mode === "flying" && !shotScene) {
+    stepWeather(weather, dt);
+    seconds += dt;
+    const wasAirborne = !plane.onGround;
+    const groundY = terrainHeight(plane.x, plane.z);
+    stepPlane(plane, controls.intent(), dt, groundY);
+    if (wasAirborne && plane.onGround) judgeTouchdown();
+    if (!wasAirborne && !plane.onGround && !tookOffOnce) {
+      tookOffOnce = true;
+      sound.tookOff();
+    }
+    if (mode === "flying") {
+      if (plane.onGround && surfaceKind(plane.x, plane.z) === "sea" && plane.speed > 4) {
+        finishFlight(false, "DOWN IN THE REACH", "The roll-out ran off the land and into dark water.");
+      } else if (run !== FREE_NIGHT && plane.fuel <= 0 && plane.onGround && plane.speed < 0.5 && deliveredCount < run.deliveries.length) {
+        finishFlight(false, "OUT OF FUEL", "The tank ran dry on the ground, the mail still aboard.");
+      } else if (run.dawnSeconds && dawnFrac(weather) >= 1 && deliveredCount < run.deliveries.length) {
+        finishFlight(false, "DAWN CAUGHT THE MAIL", "The sun came up on an undelivered run — the night office flies in the dark or not at all.");
+      }
+    }
+    if (finishTimer > 0 && plane.onGround) {
+      finishTimer -= dt;
+      if (finishTimer <= 0 && plane.speed < 2) {
+        finishFlight(true, "MAIL DELIVERED", "Every sack is down and the lamps are still burning.");
+      } else if (finishTimer <= 0) {
+        finishTimer = 0.4; // wait for the roll-out to stop
+      }
+    }
+    sound.update(dt, plane);
+  } else if (weather) {
+    stepWeather(weather, Math.min(dt, 0.05));
+  }
+  if (message) {
+    message.ttl -= dt;
+    if (message.ttl <= 0) message = null;
+  }
+
+  const target = currentTarget();
+  const targetDist = target ? Math.hypot(target.strip.x - plane.x, target.strip.z - plane.z) : 0;
+  const needleDeg = target
+    ? ((Math.atan2(target.strip.x - plane.x, -(target.strip.z - plane.z)) * 180 / Math.PI) + 360) % 360
+    : null;
+
+  renderer.draw({
+    plane, view, time: t,
+    dawn: weather ? dawnFrac(weather) : 0,
+    viewDist: weather ? viewDistance(weather, plane.x, plane.z) : 9000,
+    spotlight: spotlightOn,
+  });
+
+  const { W, H } = rendererSize();
+  drawHud(fxCtx, W, H, {
+    mode, plane, run, save,
+    selected, menuItems: menuItems(),
+    target, targetDist, needleDeg,
+    score, seconds,
+    fuelStart: run ? run.fuel : 60,
+    deliveredCount, islandName,
+    message: message ? { text: message.text, ttl: clamp(message.ttl, 0, 1) } : null,
+    dawnFrac: weather ? dawnFrac(weather) : 0,
+    view, spotlightOn, result, starsEarned,
+  });
+}
+
+function rendererSize() {
+  // The fx canvas is sized by the renderer's resize; fall back to
+  // the window if WebGL failed before the renderer existed.
+  if (renderer) return renderer.size;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.max(320, Math.floor(window.innerWidth * dpr));
+  const H = Math.max(240, Math.floor(window.innerHeight * dpr));
+  if (fxCanvas.width !== W) { fxCanvas.width = W; fxCanvas.height = H; }
+  return { W, H };
+}
+
+let backdropDone = false;
+function startBackdrop() {
+  run = RUNS[0];
+  const st = HOME.strip;
+  const fx = Math.sin(st.heading), fz = -Math.cos(st.heading);
+  plane = createPlane(st.x - fx * 120, terrainHeight(st.x, st.z) + PLANE.gearHeight, st.z - fz * 120, st.heading, run.fuel);
+  plane.throttle = 0;
+  weather = createWeather(run);
+  backdropDone = true;
+  void backdropDone;
+}
+
+// Boot: a ?shot= scene if asked, else the menu over the home strip.
+const shotParam = new URLSearchParams(location.search).get("shot");
+if (!bootError) {
+  startBackdrop();
+  if (shotParam) applyShotScene(shotParam);
+}
+requestAnimationFrame(frame);

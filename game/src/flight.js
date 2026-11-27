@@ -1,0 +1,99 @@
+// flight.js — the Courier, a single-prop mail plane, as a flight
+// model. One job: step the aeroplane. Unlike a glider it has an
+// engine, so the pilot's real currencies are throttle and fuel:
+// thrust fights drag and the gravity along the flight path, lift
+// holds while the speed does, and the tank empties in proportion
+// to how hard the engine works. Pure state in, state out — the
+// caller owns terrain and judging.
+
+export const PLANE = {
+  stallSpeed: 16,      // m/s — below this the wing gives up
+  rotateSpeed: 19,     // m/s — she will fly from here with a pull
+  maxThrust: 8.2,      // m/s^2 at full throttle, sea level
+  dragK: 0.0021,       // quadratic drag coefficient
+  burnIdle: 0.006,     // litres per second, engine ticking over
+  burnFull: 0.036,     // extra litres per second at full throttle
+  gearHeight: 1.6,     // fuselage origin above the wheels
+};
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export function createPlane(x, y, z, heading, fuel) {
+  return {
+    x, y, z, heading,
+    pitch: 0, roll: 0,
+    speed: 0, verticalSpeed: 0,
+    throttle: 0, rpm: 0,
+    fuel, stalled: false, onGround: true,
+    aileron: 0, elevator: 0, // surface deflections, for the renderer
+  };
+}
+
+// input: { pitch: -1..1 (pull is -1 by stick convention: ArrowDown /
+// S pulls the nose up — main.js maps keys so this reads naturally),
+// roll: -1..1, throttleDelta: per-second change }.
+export function stepPlane(p, input, dt, groundY) {
+  // Throttle and engine spool.
+  p.throttle = clamp(p.throttle + (input.throttleDelta || 0) * dt, 0, 1);
+  const spool = p.throttle - p.rpm;
+  p.rpm += spool * Math.min(1, dt * 1.6);
+  if (p.fuel <= 0) { p.fuel = 0; p.rpm = Math.max(0, p.rpm - dt * 0.25); }
+  p.fuel = Math.max(0, p.fuel - (PLANE.burnIdle + PLANE.burnFull * p.rpm) * dt * (p.rpm > 0.02 ? 1 : 0.25));
+
+  // Surfaces follow the stick.
+  p.aileron += ((input.roll || 0) - p.aileron) * Math.min(1, dt * 7);
+  p.elevator += ((input.pitch || 0) - p.elevator) * Math.min(1, dt * 7);
+
+  const gearY = groundY + PLANE.gearHeight;
+  if (p.onGround) {
+    p.roll += (0 - p.roll) * Math.min(1, dt * 5);
+    // Rolling: thrust accelerates, drag and rolling resistance bite.
+    const acc = p.rpm * PLANE.maxThrust - PLANE.dragK * p.speed * p.speed - 0.35;
+    p.speed = Math.max(0, p.speed + acc * dt);
+    p.x += Math.sin(p.heading) * p.speed * dt;
+    p.z += -Math.cos(p.heading) * p.speed * dt;
+    p.y = gearY;
+    p.verticalSpeed = 0;
+    // Steering on the ground is by rudder-through-roll keys, gentle.
+    p.heading += (input.roll || 0) * dt * clamp(p.speed / 26, 0, 1) * 0.55;
+    p.pitch = 0;
+    if (p.speed > PLANE.rotateSpeed && (input.pitch || 0) < -0.25) {
+      p.onGround = false;
+      p.pitch = 0.12;
+    }
+    p.stalled = false;
+    return;
+  }
+
+  // Attitude: pitch and roll chase the stick, rate-limited.
+  const targetPitch = (input.pitch || 0) * -0.52;
+  p.pitch += clamp(targetPitch - p.pitch, -dt * 0.85, dt * 0.85);
+  const targetRoll = (input.roll || 0) * 0.95;
+  p.roll += clamp(targetRoll - p.roll, -dt * 1.9, dt * 1.9);
+
+  // Coordinated turn: bank makes the heading, speed makes it honest.
+  const turnRate = Math.tan(clamp(p.roll, -1.1, 1.1)) * 9.81 / Math.max(14, p.speed);
+  p.heading += turnRate * dt;
+
+  // Along-path energy: thrust vs drag vs the hill of gravity.
+  const acc = p.rpm * PLANE.maxThrust
+    - PLANE.dragK * p.speed * p.speed
+    - Math.sin(p.pitch) * 9.81;
+  p.speed = Math.max(0, p.speed + acc * dt);
+
+  // Vertical: the flight path wants sin(pitch) of the speed; below
+  // the stall the wing stops arguing and the nose-heavy sink grows.
+  p.stalled = p.speed < PLANE.stallSpeed;
+  let climb = Math.sin(p.pitch) * p.speed;
+  if (p.stalled) climb -= (PLANE.stallSpeed - p.speed) * 0.85;
+  p.verticalSpeed += (climb - p.verticalSpeed) * Math.min(1, dt * 2.6);
+
+  p.x += Math.sin(p.heading) * Math.cos(p.pitch) * p.speed * dt;
+  p.z += -Math.cos(p.heading) * Math.cos(p.pitch) * p.speed * dt;
+  p.y += p.verticalSpeed * dt;
+
+  if (p.y <= gearY) {
+    p.y = gearY;
+    p.onGround = true;
+  }
+}
