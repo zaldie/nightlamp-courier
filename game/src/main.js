@@ -64,6 +64,7 @@ let sackAboard = false;
 let dropVerdict = null; // { timer, hit, pts, label } — a breath before the receipt
 let track = []; // the night's flown line, [x, z] samples for the debrief map
 let trackTimer = 0;
+let gateIndex = 0; // the gates run: which lantern gate is next
 
 function islandName(id) {
   const site = dropSiteById(id);
@@ -106,6 +107,7 @@ function startRun(r) {
   dropVerdict = null;
   track = [];
   trackTimer = 0;
+  gateIndex = 0;
   view = "chase";
   mode = "flying";
   controls.setEnabled(true);
@@ -114,6 +116,12 @@ function startRun(r) {
 
 function currentTarget() {
   if (!run || run === FREE_NIGHT) return null;
+  if (run.gates && gateIndex < run.gates.length) {
+    const g = run.gates[gateIndex];
+    // The needle flies to the next gate until the course is done;
+    // only then does it swing to the strip.
+    return { id: `gate-${gateIndex}`, name: `Gate ${gateIndex + 1}`, lantern: [1, 0.82, 0.45], strip: { x: g.x, z: g.z } };
+  }
   if (run.drop) {
     if (deliveredCount > 0) return null;
     const s = dropSiteById(run.drop);
@@ -137,6 +145,7 @@ function finishFlight(finished, title, verdict) {
     score += fuelBonus;
   }
   const lines = [...deliveryLines];
+  if (run.gates && gateIndex > 0) lines.unshift({ label: `Lantern gates — ${gateIndex}/${run.gates.length} threaded`, points: gateIndex * SCORE.gate });
   if (penaltyTotal) lines.push({ label: "Rough ground landings", points: -penaltyTotal });
   if (finished && run !== FREE_NIGHT) lines.push({ label: `Fuel in the tank — ${plane.fuel.toFixed(0)} L`, points: fuelBonus });
   if (!lines.length) lines.push({ label: "No deliveries", points: 0 });
@@ -178,6 +187,11 @@ function judgeTouchdown() {
     plane.gear = clamp(plane.gear - Math.max(0, -vs - 3.0) * 0.10 - Math.max(0, spd - 32) * 0.012, 0, 1);
     const gearWarn = plane.gear < gearBefore - 0.02 && plane.gear < 0.55;
     sound.thud(vs < -3.2);
+    if (run.gates && gateIndex < run.gates.length && run.deliveries.includes(stripIsland.id)) {
+      // Karang takes no mail from a pilot who skipped the course.
+      postMessage(`${stripIsland.name} — the gates are still lit. The mail waits for the course.`);
+      return;
+    }
     if (target && stripIsland.id === target.id) {
       let pts = SCORE.delivered;
       const parts = ["delivered"];
@@ -415,6 +429,15 @@ function frame(now) {
     intent.windX = weather.windX;
     intent.windZ = weather.windZ;
     stepPlane(plane, intent, dt, groundY);
+    if (run.gates && gateIndex < run.gates.length && !plane.onGround) {
+      const g = run.gates[gateIndex];
+      if (Math.hypot(plane.x - g.x, plane.z - g.z) < 70 && Math.abs(plane.y - g.alt) < 30) {
+        gateIndex++;
+        score += SCORE.gate;
+        sound.delivered();
+        postMessage(gateIndex >= run.gates.length ? "ALL GATES — now land it at Karang." : `GATE ${gateIndex} THREADED — +${SCORE.gate}.`);
+      }
+    }
     trackTimer += dt;
     if (trackTimer > 0.5) { trackTimer = 0; if (track.length < 900) track.push([plane.x, plane.z]); }
     stepSack(dt);
@@ -470,6 +493,20 @@ function frame(now) {
     ? ((Math.atan2(target.strip.x - plane.x, -(target.strip.z - plane.z)) * 180 / Math.PI) + 360) % 360
     : null;
 
+  const gatePosts = [];
+  if (run && run.gates) {
+    run.gates.forEach((g, i) => {
+      const nxt = run.gates[i + 1] || islandById(run.deliveries[0]).strip;
+      const dx = nxt.x - g.x, dz = nxt.z - g.z, L = Math.hypot(dx, dz) || 1;
+      const ax = -dz / L, az = dx / L;
+      const isNext = i === gateIndex;
+      const color = isNext ? [1, 0.82, 0.45] : [0.72, 0.82, 1];
+      for (const side of [-1, 1]) for (const dy of [-14, 0, 14]) {
+        gatePosts.push({ x: g.x + ax * side * 30, y: g.alt + dy, z: g.z + az * side * 30, color, size: isNext ? 4.6 : 3.4, alpha: isNext ? 0.95 : 0.5 });
+      }
+    });
+  }
+
   renderer.draw({
     plane, view, time: t,
     dawn: weather ? dawnFrac(weather) : 0,
@@ -477,6 +514,7 @@ function frame(now) {
     spotlight: spotlightOn,
     sack,
     darkIsland: run && run.darkStrip ? run.darkStrip : null,
+    gatePosts,
   });
 
   const site = run && run.drop ? dropSiteById(run.drop) : null;
@@ -509,6 +547,7 @@ function frame(now) {
     windSpd: weather ? Math.hypot(weather.windX, weather.windZ) : 0,
     windFromDeg: weather ? ((Math.atan2(-weather.windX, weather.windZ) * 180 / Math.PI) + 360) % 360 : 0,
     resultMap,
+    gates: run && run.gates ? { done: gateIndex, total: run.gates.length } : null,
   });
 }
 

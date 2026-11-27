@@ -15,6 +15,7 @@ export const SCORE = {
   dropDelivered: 400,    // the pier sack lands inside the lantern ring
   dropAccuracyMax: 300,  // scaled by how close to the ring's heart it splashes
   dropLowBonus: 150,     // let go below 30 m — low and brave
+  gate: 120,             // each lantern gate threaded on the gates run
 };
 
 export const RUNS = [
@@ -85,6 +86,25 @@ export const RUNS = [
     fogBanks: [],
     dawnSeconds: 0,
     starScores: [500, 800, 1100],
+  },
+  {
+    id: "lantern-gates",
+    name: "7 · The Lantern Gates",
+    brief: "Race night: six lantern gates slalom across the water to Karang, each threaded at its own height, then land to close the run. Karang takes no mail from a pilot who skips the course.",
+    deliveries: ["karang"],
+    gates: [
+      { x: -400, z: 2050, alt: 90 },
+      { x: -900, z: 1500, alt: 70 },
+      { x: -1500, z: 1250, alt: 110 },
+      { x: -2000, z: 800, alt: 65 },
+      { x: -2350, z: 500, alt: 95 },
+      { x: -2580, z: 330, alt: 55 },
+    ],
+    fuel: 36,
+    wind: [3.0, 1.0],
+    fogBanks: [],
+    dawnSeconds: 0,
+    starScores: [1100, 1500, 1850],
   },
 ];
 

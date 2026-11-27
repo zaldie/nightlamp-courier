@@ -70,7 +70,11 @@ the night's flown line with each delivery ringed.
    the long middle leg.
 6. **Blackout** — Cemara's lanterns have failed: land on a dark
    strip by spotlight, moonlight and its two end markers.
-7. **Free Night** — no sacks, no clock. The Reach is lit.
+7. **The Lantern Gates** — race night: six lantern gates slalom
+   across the water to Karang, each threaded at its own height,
+   then land to close. The strip takes no mail from a pilot who
+   skips the course.
+8. **Free Night** — no sacks, no clock. The Reach is lit.
 
 ## How it is built
 

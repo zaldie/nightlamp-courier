@@ -157,7 +157,7 @@ export function drawHud(ctx, W, H, snap) {
   // Deliveries checklist, bottom right.
   if (snap.run && snap.run.deliveries.length) {
     const items = snap.run.deliveries;
-    const bw = 216, bh = 30 + items.length * 24;
+    const bw = 216, bh = 30 + items.length * 24 + (snap.gates ? 26 : 0);
     panel(ctx, W - bw - 16, H - bh - 16, bw, bh);
     text(ctx, "MAIL SACKS", W - bw, H - bh + 8, 11, "#8fa5bd");
     items.forEach((id, i) => {
@@ -167,6 +167,9 @@ export function drawHud(ctx, W, H, snap) {
       text(ctx, done ? "✓" : isNext ? "▸" : "·", W - bw, H - bh + 32 + i * 24, 14, done ? "#8fe3a8" : "#ffc95e");
       text(ctx, name, W - bw + 22, H - bh + 32 + i * 24, 14, done ? "#9db4c8" : "#eef4fb");
     });
+    if (snap.gates) {
+      text(ctx, `GATES  ${snap.gates.done}/${snap.gates.total} threaded`, W - bw, H - bh + 34 + items.length * 24, 13, "#ffc95e", "left", true);
+    }
   }
   }
 

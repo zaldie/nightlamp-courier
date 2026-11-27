@@ -577,6 +577,13 @@ export function createRenderer(gl, fx) {
       // A small warm blink on the sack so the eye can follow it down.
       pushSprite(snapshot.sack.x, snapshot.sack.y + 0.8, snapshot.sack.z, 2.4, 2.4, 1, 0.8, 0.5, 0.9);
     }
+    // Lantern gates (the race run): two posts of stacked lights per
+    // gate, the next one burning gold, the rest pale.
+    if (snapshot.gatePosts) {
+      for (const gp of snapshot.gatePosts) {
+        pushSprite(gp.x, gp.y, gp.z, gp.size, gp.size, gp.color[0], gp.color[1], gp.color[2], gp.alpha);
+      }
+    }
     // The night ferry on its lane: three lights sliding across the
     // northern water, out and back again all night long.
     {
