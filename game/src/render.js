@@ -68,12 +68,17 @@ void main() {
   // north showing off, gone by dawn.
   if (y > 0.015 && dir.z < -0.15) {
     float north = smoothstep(0.15, 0.75, -dir.z);
-    float rays = 0.72 + 0.28 * sin(dir.x * 60.0 + sin(dir.z * 9.0 + uTime * 0.23) * 2.4 + uTime * 0.35);
+    // The curtain drapes: its spine undulates along its length
+    // and drifts, so the whole sheet hangs in slow folds rather
+    // than standing in a straight fence.
+    float spine = 0.30 + 0.09 * sin(dir.x * 3.1 + uTime * 0.05) + 0.05 * sin(dir.x * 7.3 - uTime * 0.03);
+    float folds = 0.75 + 0.25 * sin(dir.x * 13.0 + sin(dir.x * 4.0) * 2.2 + uTime * 0.07);
+    float rays = 0.78 + 0.22 * sin((dir.x + (y - spine) * 0.45) * 70.0 + sin(dir.z * 9.0 + uTime * 0.23) * 2.4 + uTime * 0.35);
     float edge = smoothstep(0.015, 0.10, y);
-    float body = pow(max(0.0, 1.0 - abs(y - 0.30) / 0.30), 1.6);
-    float lip = exp(-abs(y - 0.10) * 16.0);
+    float body = pow(max(0.0, 1.0 - abs(y - spine) / 0.30), 1.6);
+    float lip = exp(-abs(y - (spine - 0.20)) * 15.0);
     vec3 aur = mix(vec3(0.16, 0.75, 0.38), vec3(0.45, 0.28, 0.68), clamp((y - 0.05) * 1.8, 0.0, 1.0));
-    col += aur * (body * 0.34 + lip * 0.30) * rays * edge * north * (1.0 - uDawn * 0.9);
+    col += aur * (body * 0.50 + lip * 0.42) * folds * rays * edge * north * (1.0 - uDawn * 0.9);
   }
   if (y > 0.01) {
     vec3 cell = floor(dir * 260.0);
