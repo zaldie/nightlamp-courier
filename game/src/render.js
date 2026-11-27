@@ -73,17 +73,25 @@ void main() {
     // than standing in a straight fence.
     float spine = 0.30 + 0.09 * sin(dir.x * 3.1 + uTime * 0.05) + 0.05 * sin(dir.x * 7.3 - uTime * 0.03);
     float folds = 0.75 + 0.25 * sin(dir.x * 13.0 + sin(dir.x * 4.0) * 2.2 + uTime * 0.07);
-    float rays = 0.78 + 0.22 * sin((dir.x + (y - spine) * 0.45) * 70.0 + sin(dir.z * 9.0 + uTime * 0.23) * 2.4 + uTime * 0.35);
-    float edge = smoothstep(0.015, 0.10, y);
-    float body = pow(max(0.0, 1.0 - abs(y - spine) / 0.30), 1.6);
-    float lip = exp(-abs(y - (spine - 0.20)) * 15.0);
-    vec3 aur = mix(vec3(0.16, 0.75, 0.38), vec3(0.45, 0.28, 0.68), clamp((y - 0.05) * 1.8, 0.0, 1.0));
-    col += aur * (body * 0.50 + lip * 0.42) * folds * rays * edge * north * (1.0 - uDawn * 0.9);
+    // Height above the curtain's foot: the sheet climbs most of
+    // the sky, bright at its lip and thinning into a long tail.
+    float hgt = y - (spine - 0.34);
+    float band = exp(-max(hgt, 0.0) * 1.9) * smoothstep(-0.04, 0.03, hgt);
+    float lip = exp(-abs(hgt - 0.02) * 10.0);
+    // Long ray columns run the sheet's full height, slanting as
+    // they climb, with real dark sky between them.
+    float raySin = 0.5 + 0.5 * sin((dir.x + hgt * 0.38) * 46.0 + sin(dir.z * 9.0 + uTime * 0.23) * 2.4 + uTime * 0.35);
+    float rays = 0.45 + 0.55 * raySin * raySin;
+    // The classic separation: green at the foot, violet through
+    // the body, a magenta crown at the top.
+    vec3 aur = mix(vec3(0.13, 0.85, 0.35), vec3(0.5, 0.24, 0.72), clamp(hgt * 1.15, 0.0, 1.0));
+    aur = mix(aur, vec3(0.85, 0.3, 0.58), clamp((hgt - 0.55) * 1.2, 0.0, 0.45));
+    col += aur * (band * 0.55 + lip * 0.35) * folds * rays * north * (1.0 - uDawn * 0.9);
   }
   if (y > 0.01) {
     vec3 cell = floor(dir * 260.0);
     float h = hash13(cell);
-    float star = step(0.9982, h) * (0.85 - uDawn * 0.8);
+    float star = step(0.9978, h) * (0.85 - uDawn * 0.8);
     float tw = 0.7 + 0.3 * sin(uTime * 1.7 + h * 44.0);
     col += vec3(0.85, 0.9, 1.0) * star * tw * smoothstep(0.01, 0.25, y);
     // The bright river of the Milky Way, one soft diagonal band.
