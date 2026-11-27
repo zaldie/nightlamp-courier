@@ -62,14 +62,18 @@ void main() {
   float md = dot(dir, uMoonDir);
   col += vec3(0.75, 0.82, 0.95) * pow(max(md, 0.0), 260.0) * 1.5;         // moon disc
   col += vec3(0.5, 0.58, 0.75) * pow(max(md, 0.0), 18.0) * 0.18;          // moon halo
-  // A faint aurora over the northern water: slow curtains of green
-  // and violet that shimmer and breathe, gone by dawn.
-  if (y > 0.02 && dir.z < -0.25) {
-    float north = smoothstep(-0.25, -0.85, dir.z);
-    float curtain = pow(max(0.0, 1.0 - abs(y - 0.34 - 0.07 * sin(dir.x * 5.0 + uTime * 0.11))), 6.0);
-    float shimmer = 0.6 + 0.4 * sin(dir.x * 26.0 + uTime * 0.6 + sin(dir.x * 7.0) * 2.0);
-    vec3 aur = mix(vec3(0.15, 0.55, 0.3), vec3(0.4, 0.25, 0.6), clamp(y * 1.6, 0.0, 1.0));
-    col += aur * curtain * shimmer * north * 0.16 * (1.0 - uDawn);
+  // The aurora over the northern water: tall curtains of green
+  // and violet at the far end of the Reach, with a bright lower
+  // lip and slow vertical rays that shimmer and breathe — the
+  // north showing off, gone by dawn.
+  if (y > 0.015 && dir.z < -0.15) {
+    float north = smoothstep(0.15, 0.75, -dir.z);
+    float rays = 0.72 + 0.28 * sin(dir.x * 60.0 + sin(dir.z * 9.0 + uTime * 0.23) * 2.4 + uTime * 0.35);
+    float edge = smoothstep(0.015, 0.10, y);
+    float body = pow(max(0.0, 1.0 - abs(y - 0.30) / 0.30), 1.6);
+    float lip = exp(-abs(y - 0.10) * 16.0);
+    vec3 aur = mix(vec3(0.16, 0.75, 0.38), vec3(0.45, 0.28, 0.68), clamp((y - 0.05) * 1.8, 0.0, 1.0));
+    col += aur * (body * 0.34 + lip * 0.30) * rays * edge * north * (1.0 - uDawn * 0.9);
   }
   if (y > 0.01) {
     vec3 cell = floor(dir * 260.0);
