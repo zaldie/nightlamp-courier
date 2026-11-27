@@ -384,6 +384,8 @@ function frame(now) {
     const groundY = terrainHeight(plane.x, plane.z);
     const intent = controls.intent();
     intent.gust = turbulenceAt(weather, plane.x, plane.z);
+    intent.windX = weather.windX;
+    intent.windZ = weather.windZ;
     stepPlane(plane, intent, dt, groundY);
     stepSack(dt);
     if (dropVerdict) {
@@ -444,6 +446,7 @@ function frame(now) {
     viewDist: weather ? viewDistance(weather, plane.x, plane.z) : 9000,
     spotlight: spotlightOn,
     sack,
+    darkIsland: run && run.darkStrip ? run.darkStrip : null,
   });
 
   const site = run && run.drop ? dropSiteById(run.drop) : null;
@@ -463,6 +466,8 @@ function frame(now) {
     message: message ? { text: message.text, ttl: clamp(message.ttl, 0, 1) } : null,
     dawnFrac: weather ? dawnFrac(weather) : 0,
     view, spotlightOn, result, starsEarned, dropWindow,
+    windSpd: weather ? Math.hypot(weather.windX, weather.windZ) : 0,
+    windFromDeg: weather ? ((Math.atan2(-weather.windX, weather.windZ) * 180 / Math.PI) + 360) % 360 : 0,
   });
 }
 

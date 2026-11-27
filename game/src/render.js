@@ -300,7 +300,7 @@ export function createRenderer(gl, fx) {
       for (const side of [-1, 1]) {
         const x = st.x + fx * d + rx * side * (st.width / 2 + 3);
         const z = st.z + fz * d + rz * side * (st.width / 2 + 3);
-        staticLights.push({ x, y: terrainHeight(x, z) + 1.6, z, color: isl.lantern, size: 3.6, kind: "lamp" });
+        staticLights.push({ x, y: terrainHeight(x, z) + 1.6, z, color: isl.lantern, size: 3.6, kind: "lamp", isl: isl.id });
       }
     }
     for (const end of [-1, 1]) {
@@ -556,6 +556,9 @@ export function createRenderer(gl, fx) {
     sCount = 0;
     const pulse = 0.85 + Math.sin(time * 2.3) * 0.15;
     for (const L of staticLights) {
+      // A dark strip (the Blackout run) keeps only its end markers:
+      // its edge lanterns are simply not lit tonight.
+      if (snapshot.darkIsland && L.isl === snapshot.darkIsland) continue;
       const d = Math.hypot(L.x - cam.x, L.z - cam.z);
       if (d > viewDist * 1.05) continue;
       const a = L.kind === "window" ? 0.75 : pulse;

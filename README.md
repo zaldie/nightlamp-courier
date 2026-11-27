@@ -60,7 +60,12 @@ breaking, so rough air is a route decision, not weather theatre.
    rose lanterns floating on the water. The sack is let go from a
    low pass and judged where it splashes — accuracy and nerve,
    no landing.
-5. **Free Night** — no sacks, no clock. The Reach is lit.
+5. **The Long Way Home** — the full round: Karang, Batu, then
+   home to Pelabuhan, three sacks on one tank with a fog bank on
+   the long middle leg.
+6. **Blackout** — Cemara's lanterns have failed: land on a dark
+   strip by spotlight, moonlight and its two end markers.
+7. **Free Night** — no sacks, no clock. The Reach is lit.
 
 ## How it is built
 
@@ -74,7 +79,8 @@ answer). Every module has one job:
 
 - `game/src/reach.js` — the geography: islands, strips, ground.
 - `game/src/flight.js` — the powered flight model and the tank.
-- `game/src/weather.js` — wind, fog banks, the dawn clock.
+- `game/src/weather.js` — a real wind that drifts the plane,
+  fog banks that wander and breathe, turbulence, the dawn clock.
 - `game/src/runs.js` — the runs and the scoring.
 - `game/src/plane.js` — the Courier as geometry and lights.
 - `game/src/render.js` — the WebGL night renderer.

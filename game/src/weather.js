@@ -5,7 +5,7 @@
 // only the lantern colours still carry.
 
 export function createWeather(run) {
-  const banks = (run.fogBanks || []).map((b) => ({ ...b, drift: Math.random() * Math.PI * 2 }));
+  const banks = (run.fogBanks || []).map((b) => ({ ...b, baseRadius: b.radius, drift: Math.random() * Math.PI * 2 }));
   return {
     windX: run.wind ? run.wind[0] : 0,
     windZ: run.wind ? run.wind[1] : 0,
@@ -20,6 +20,10 @@ export function stepWeather(w, dt) {
   for (const b of w.banks) {
     b.x += Math.sin(b.drift) * dt * 2.2;
     b.z += Math.cos(b.drift) * dt * 2.2;
+    // Banks breathe as they wander: the murk thickens and thins
+    // over minutes, so a route that was closed can open — and the
+    // reverse.
+    b.radius = b.baseRadius * (1 + 0.13 * Math.sin(w.seconds * 0.045 + b.drift * 3));
   }
 }
 

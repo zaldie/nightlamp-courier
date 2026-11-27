@@ -108,6 +108,12 @@ export function stepPlane(p, input, dt, groundY) {
   p.z += -Math.cos(p.heading) * Math.cos(p.pitch) * p.speed * dt;
   p.y += p.verticalSpeed * dt;
 
+  // The wind is real air moving: airborne, the whole sky slides
+  // sideways under her, so a crosswind leg drifts and the final
+  // approach has to be crabbed into it.
+  p.x += (input.windX || 0) * dt;
+  p.z += (input.windZ || 0) * dt;
+
   if (p.y <= gearY) {
     p.y = gearY;
     p.onGround = true;

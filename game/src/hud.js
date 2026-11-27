@@ -27,6 +27,11 @@ function fmtTime(sec) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function compassPoint(deg) {
+  const pts = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  return pts[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+}
+
 export function drawBootError(ctx, W, H, message) {
   ctx.fillStyle = "#04070d";
   ctx.fillRect(0, 0, W, H);
@@ -113,10 +118,10 @@ export function drawHud(ctx, W, H, snap) {
   }
   }
 
-  // Right cluster: throttle, fuel, gear, score, objective.
+  // Right cluster: throttle, fuel, gear, wind, score, objective.
   if (snap.view !== "cockpit") {
   const rx = W - 232;
-  panel(ctx, rx, 52, 216, snap.target ? 162 : 128);
+  panel(ctx, rx, 52, 216, snap.target ? 186 : 152);
   text(ctx, "THR", rx + 14, 76, 11, "#8fa5bd");
   gaugeBar(ctx, rx + 52, 68, 120, p.throttle, "#e8b34b");
   text(ctx, "FUEL", rx + 14, 100, 11, "#8fa5bd");
@@ -125,15 +130,17 @@ export function drawHud(ctx, W, H, snap) {
   text(ctx, "GEAR", rx + 14, 124, 11, "#8fa5bd");
   gaugeBar(ctx, rx + 52, 116, 120, p.gear, p.gear < 0.35 ? "#ff7a5c" : p.gear < 0.7 ? "#e8b34b" : "#a8e6b0");
   text(ctx, `${Math.round(p.gear * 100)}%`, rx + 180, 124, 12, p.gear < 0.7 ? "#ffb08a" : "#eef4fb");
-  text(ctx, "SCORE", rx + 14, 148, 11, "#8fa5bd");
-  text(ctx, `${snap.score}`, rx + 66, 150, 17, "#ffc95e", "left", true);
-  text(ctx, fmtTime(snap.seconds), rx + 196, 148, 13, "#cfe0f2", "right");
+  text(ctx, "WIND", rx + 14, 146, 11, "#8fa5bd");
+  text(ctx, `${compassPoint(snap.windFromDeg)} ${snap.windSpd.toFixed(0)} m/s`, rx + 56, 148, 13.5, "#cfe0f2", "left", true);
+  text(ctx, "SCORE", rx + 14, 170, 11, "#8fa5bd");
+  text(ctx, `${snap.score}`, rx + 66, 172, 17, "#ffc95e", "left", true);
+  text(ctx, fmtTime(snap.seconds), rx + 196, 170, 13, "#cfe0f2", "right");
   if (snap.target) {
     const col = snap.target.lantern;
     const css = `rgb(${Math.round(col[0] * 255)},${Math.round(col[1] * 255)},${Math.round(col[2] * 255)})`;
-    text(ctx, "NEXT", rx + 14, 174, 11, "#8fa5bd");
-    text(ctx, snap.target.name, rx + 56, 176, 15, css, "left", true);
-    text(ctx, `${(snap.targetDist / 1000).toFixed(1)} km`, rx + 202, 176, 12, "#cfe0f2", "right");
+    text(ctx, "NEXT", rx + 14, 196, 11, "#8fa5bd");
+    text(ctx, snap.target.name, rx + 56, 198, 15, css, "left", true);
+    text(ctx, `${(snap.targetDist / 1000).toFixed(1)} km`, rx + 202, 198, 12, "#cfe0f2", "right");
   }
   if (snap.dawnFrac > 0.02 && snap.run.dawnSeconds) {
     text(ctx, "DAWN", 28, H - 44, 11, "#c9a0a8");
@@ -224,6 +231,7 @@ function drawDash(ctx, W, H, snap) {
   text(ctx, p.onGround ? "ON THE STRIP" : "AIRBORNE", W * 0.14, dy + 30, 13, "#cfe0f2");
   if (snap.spotlightOn) text(ctx, "SPOTLIGHT ON", W * 0.14, dy + 52, 13, "#ffe9b8");
   if (p.gear < 0.7) text(ctx, "GEAR BENT", W * 0.14, dy + 74, 13, p.gear < 0.35 ? "#ff7a5c" : "#e8b34b", "left", true);
+  text(ctx, `WIND ${compassPoint(snap.windFromDeg)} ${snap.windSpd.toFixed(0)} m/s`, W * 0.14, dy + 96, 13, "#cfe0f2");
 }
 
 function starRow(ctx, n, x, y, size = 20) {

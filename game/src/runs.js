@@ -63,6 +63,29 @@ export const RUNS = [
     dawnSeconds: 0,
     starScores: [650, 900, 1100],
   },
+  {
+    id: "milk-run",
+    name: "5 · The Long Way Home",
+    brief: "The full round: Karang's blue, Batu's rose, then home to Pelabuhan's amber — three sacks, one tank, and the last leg is the longest. What the tank says, goes.",
+    deliveries: ["karang", "batu", "pelabuhan"],
+    fuel: 52,
+    wind: [3.8, 1.6],
+    fogBanks: [{ x: -600, z: -1400, radius: 1400, density: 0.8 }],
+    dawnSeconds: 0,
+    starScores: [1600, 2300, 2900],
+  },
+  {
+    id: "blackout",
+    name: "6 · Blackout",
+    brief: "Cemara's lanterns have failed — the strip is dark but for its two end markers. One sack, landed by spotlight, moonlight and nerve on an unlit strip.",
+    deliveries: ["cemara"],
+    darkStrip: "cemara",
+    fuel: 36,
+    wind: [2.6, -0.8],
+    fogBanks: [],
+    dawnSeconds: 0,
+    starScores: [500, 800, 1100],
+  },
 ];
 
 export const FREE_NIGHT = {
