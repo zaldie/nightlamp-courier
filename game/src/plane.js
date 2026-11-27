@@ -36,6 +36,17 @@ export function buildPlaneGeometries() {
   body.box(0, -0.42, 3.6, 0.16, 0.3, 0.3, dark, 0.05);
   // Engine cowling face + exhaust stub.
   body.box(0, 0, -3.42, 0.62, 0.62, 0.06, dark, 0.3);
+  body.box(0.3, -0.34, -3.1, 0.12, 0.12, 0.5, dark, 0.3);
+  // The mail pod: a canvas-brown belly box between the gear legs —
+  // the reason for the aeroplane, worn where everyone can see it.
+  body.box(0, -0.52, 0.5, 0.72, 0.34, 2.2, [0.42, 0.33, 0.2], 0.05);
+  // Wheel spats over the mains, a dorsal antenna mast, and the
+  // little beacon fairing on the fin — the small shapes that make
+  // a silhouette read as a particular aeroplane, not any aeroplane.
+  body.box(0.62, -1.06, -0.9, 0.3, 0.3, 0.62, orange, 0.2);
+  body.box(-0.62, -1.06, -0.9, 0.3, 0.3, 0.62, orange, 0.2);
+  body.box(0, 0.78, 0.9, 0.04, 0.42, 0.04, dark, 0.1);
+  body.box(0, 1.3, 3.3, 0.12, 0.1, 0.3, [1, 0.3, 0.2], 0.4);
 
   const glass = new MeshBuilder();
   glass.box(0, 0.42, -1.55, 0.78, 0.34, 0.9, [0.35, 0.55, 0.7], 0.9);

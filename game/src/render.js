@@ -134,16 +134,24 @@ function program(gl, vs, fs, attrs) {
   return { p, loc, uni: (n) => gl.getUniformLocation(p, n) };
 }
 
-// Ground colours by surface kind: [r, g, b, spec].
+// Ground colours by surface kind: [r, g, b, spec]. The land gets
+// two deterministic waves of brightness — broad moonlit meadows
+// and a fine grain — so the moor reads as ground, not as a flat
+// green card, when the spotlight sweeps it.
 function groundColorAt(x, z, h) {
   const kind = surfaceKind(x, z);
+  let base;
   switch (kind) {
-    case "sea": return [0.05, 0.09, 0.14, 0.95];
+    case "sea": base = [0.05, 0.09, 0.14, 0.95]; break;
     case "strip": return [0.2, 0.21, 0.23, 0.25];
-    case "rock": return [0.16, 0.15, 0.14, 0.05];
+    case "rock": base = [0.16, 0.15, 0.14, 0.05]; break;
     case "snow": return [0.46, 0.51, 0.59, 0.12];
-    default: return [0.09, 0.13, 0.09, 0.04]; // moor
+    default: base = [0.09, 0.13, 0.09, 0.04]; // moor
   }
+  const broad = Math.sin(x * 0.0014 + Math.sin(z * 0.0011) * 2.1) * Math.cos(z * 0.0013 + Math.sin(x * 0.0009) * 1.7);
+  const grain = Math.sin(x * 0.021 + z * 0.017) * Math.sin(z * 0.019 - x * 0.013);
+  const f = 1 + broad * (kind === "sea" ? 0.05 : 0.14) + grain * (kind === "sea" ? 0 : 0.05);
+  return [base[0] * f, base[1] * f, base[2] * f, base[3]];
 }
 
 const MOON_DIR = (() => {

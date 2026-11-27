@@ -152,8 +152,8 @@ export function drawHud(ctx, W, H, snap) {
     text(ctx, `${(snap.targetDist / 1000).toFixed(1)} km`, rx + 202, 198, 12, "#cfe0f2", "right");
   }
   if (snap.dawnFrac > 0.02 && snap.run.dawnSeconds) {
-    text(ctx, "DAWN", 28, H - 44, 11, "#c9a0a8");
-    gaugeBar(ctx, 70, H - 52, 130, snap.dawnFrac, "#e8a0a8");
+    text(ctx, "DAWN", 176, H - 44, 11, "#c9a0a8");
+    gaugeBar(ctx, 218, H - 52, 130, snap.dawnFrac, "#e8a0a8");
   }
 
   // Deliveries checklist, bottom right.
@@ -187,6 +187,15 @@ export function drawHud(ctx, W, H, snap) {
     text(ctx, "SPACE — LET THE SACK GO", W / 2, H - 58, 19, "#ffe9b8", "center", true);
   }
 
+  // Glass-cockpit symbology at the screen edges: an IAS tape on
+  // the left, an ALT tape on the right, and (in chase view) the
+  // nav scope — the aeroplane instruments, flown not drawn.
+  if (snap.mode === "flying" || snap.mode === "paused") {
+    drawTape(ctx, 16, 216, 56, 264, p.speed * 3.6, 260, 20, "IAS", (v) => `${Math.round(v)}`);
+    drawTape(ctx, W - 72, 252, 56, 264, Math.max(0, p.y), 400, 50, "ALT", (v) => `${Math.round(v)}`);
+    if (snap.view !== "cockpit") drawScope(ctx, 88, H - 98, 62, snap);
+  }
+
   if (snap.view === "cockpit") drawDash(ctx, W, H, snap);
 
   if (snap.mode === "paused") {
@@ -196,6 +205,82 @@ export function drawHud(ctx, W, H, snap) {
     text(ctx, "Esc — back to the mail   ·   Q — abandon the run", W / 2, H * 0.5, 16, "#cfe0f2", "center");
   }
   if (snap.mode === "result") drawResult(ctx, W, H, snap);
+}
+
+// A glass-cockpit tape: a vertical scale with the current value
+// boxed at its height — the aeroplane kind of instrument, drawn at
+// the screen's edge so the flying shots carry real symbology.
+function drawTape(ctx, x, y, w, h, value, maxV, step, title, fmt) {
+  panel(ctx, x, y, w, h, "rgba(6,12,20,0.74)");
+  text(ctx, title, x + w / 2, y + 16, 10, "#a8c0d8", "center", true);
+  const top = y + 26, bot = y + h - 12, span = bot - top;
+  ctx.strokeStyle = "rgba(170,200,235,0.55)";
+  ctx.beginPath(); ctx.moveTo(x + w - 10, top); ctx.lineTo(x + w - 10, bot); ctx.stroke();
+  ctx.font = "9.5px system-ui, sans-serif";
+  for (let v = 0; v <= maxV + 0.001; v += step) {
+    const ty = bot - (v / maxV) * span;
+    ctx.strokeStyle = "rgba(170,200,235,0.7)";
+    ctx.beginPath(); ctx.moveTo(x + w - 16, ty); ctx.lineTo(x + w - 10, ty); ctx.stroke();
+    ctx.fillStyle = "#a8c0d8";
+    ctx.textAlign = "right";
+    ctx.fillText(`${v}`, x + w - 20, ty + 3);
+  }
+  const cy = bot - (clamp(value, 0, maxV) / maxV) * span;
+  ctx.fillStyle = "#ffc95e";
+  ctx.beginPath();
+  ctx.moveTo(x + w - 9, cy); ctx.lineTo(x + w - 2, cy - 5); ctx.lineTo(x + w - 2, cy + 5);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(10,18,30,0.9)";
+  ctx.beginPath(); ctx.roundRect(x + 3, cy - 11, w - 16, 22, 4); ctx.fill();
+  ctx.strokeStyle = "#ffc95e";
+  ctx.stroke();
+  text(ctx, fmt(value), x + (w - 13) / 2 + 1, cy + 5, 13, "#ffc95e", "center", true);
+}
+
+// The nav scope: a heading-up radar disc, bottom left. Every
+// island a dot of its lantern colour, the target ringed, the
+// Courier a wedge at the centre flying up the glass.
+function drawScope(ctx, cx, cy, r, snap) {
+  const p = snap.plane;
+  ctx.fillStyle = "rgba(6,12,20,0.55)";
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(150,180,220,0.3)";
+  ctx.stroke();
+  for (const f of [0.45, 0.75]) {
+    ctx.beginPath(); ctx.arc(cx, cy, r * f, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(150,180,220,0.14)";
+    ctx.stroke();
+  }
+  const sh = Math.sin(p.heading), ch = Math.cos(p.heading);
+  const RANGE = 8200;
+  const plot2 = (wx, wz) => {
+    const dx = wx - p.x, dz = wz - p.z;
+    const fwd = dx * sh - dz * ch;
+    const rgt = dx * ch + dz * sh;
+    const sc = (r - 6) / RANGE;
+    let px = rgt * sc, py = -fwd * sc;
+    const dd = Math.hypot(px, py);
+    if (dd > r - 6) { px *= (r - 6) / dd; py *= (r - 6) / dd; }
+    return [cx + px, cy + py];
+  };
+  for (const isl of snap.navIslands || []) {
+    const [px, py] = plot2(isl.x, isl.z);
+    ctx.fillStyle = `rgb(${Math.round(isl.color[0] * 255)},${Math.round(isl.color[1] * 255)},${Math.round(isl.color[2] * 255)})`;
+    ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  if (snap.target) {
+    const [px, py] = plot2(snap.target.strip.x, snap.target.strip.z);
+    ctx.strokeStyle = "#ffc95e";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  // The Courier's wedge, nose up.
+  ctx.fillStyle = "#eef4fb";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 7); ctx.lineTo(cx + 5, cy + 6); ctx.lineTo(cx, cy + 3); ctx.lineTo(cx - 5, cy + 6);
+  ctx.closePath(); ctx.fill();
+  text(ctx, "NAV", cx, cy + r + 14, 10, "#8fa5bd", "center", true);
 }
 
 // The cockpit dash: a dark panel across the bottom with three lit

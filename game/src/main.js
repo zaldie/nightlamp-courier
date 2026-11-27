@@ -350,7 +350,7 @@ function applyShotScene(name) {
     // the plane's speed, so it has already run ahead and below the
     // wing, falling toward the ring.
     const fx = Math.sin(plane.heading), fz = -Math.cos(plane.heading);
-    sack = { x: plane.x + fx * 24, y: plane.y - 13, z: plane.z + fz * 24, vx: 0, vy: -3, vz: 0, releaseAlt: plane.y };
+    sack = { x: plane.x + fx * 38, y: plane.y - 19, z: plane.z + fz * 38, vx: 0, vy: -3, vz: 0, releaseAlt: plane.y };
     sackAboard = false;
   }
   view = sc.view;
@@ -566,6 +566,10 @@ function frame(now) {
     windSpd: weather ? Math.hypot(weather.windX, weather.windZ) : 0,
     windFromDeg: weather ? ((Math.atan2(-weather.windX, weather.windZ) * 180 / Math.PI) + 360) % 360 : 0,
     resultMap,
+    navIslands: [
+      ...ISLANDS.map((i) => ({ x: i.strip.x, z: i.strip.z, color: i.lantern })),
+      ...DROP_SITES.map((s) => ({ x: s.x, z: s.z, color: s.lantern })),
+    ],
     gates: run && run.gates ? { done: gateIndex, total: run.gates.length } : null,
   });
 }
