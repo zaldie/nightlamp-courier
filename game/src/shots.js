@@ -20,7 +20,7 @@ export const SHOT_SCENES = {
   cover: {
     runId: "first-lantern",
     island: "karang",
-    back: 520, height: 58, side: 6,
+    back: 400, height: 42, side: 6,
     pitch: -0.05, speed: 27, throttle: 0.42,
     vs: -1.9, elapsed: 214, fuel: 21.5,
     view: "chase", spotlight: true,

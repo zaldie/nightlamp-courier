@@ -34,7 +34,7 @@ void main() {
   vec3 col = vColor * uTint * (uAmbient + uMoonColor * diff);
   vec3 vdir = normalize(uCamPos - vWorld);
   vec3 hv = normalize(vdir + uMoonDir);
-  col += uMoonColor * pow(max(dot(n, hv), 0.0), 60.0) * vSpec * 0.8;
+  col += uMoonColor * pow(max(dot(n, hv), 0.0), 60.0) * vSpec * 1.25;
   col += vColor * uTint * uEmissive;
   float f = smoothstep(uFogNear, uFogFar, length(uCamPos - vWorld));
   col = mix(col, uFogColor, f);
@@ -62,6 +62,15 @@ void main() {
   float md = dot(dir, uMoonDir);
   col += vec3(0.75, 0.82, 0.95) * pow(max(md, 0.0), 260.0) * 1.5;         // moon disc
   col += vec3(0.5, 0.58, 0.75) * pow(max(md, 0.0), 18.0) * 0.18;          // moon halo
+  // A faint aurora over the northern water: slow curtains of green
+  // and violet that shimmer and breathe, gone by dawn.
+  if (y > 0.02 && dir.z < -0.25) {
+    float north = smoothstep(-0.25, -0.85, dir.z);
+    float curtain = pow(max(0.0, 1.0 - abs(y - 0.34 - 0.07 * sin(dir.x * 5.0 + uTime * 0.11))), 6.0);
+    float shimmer = 0.6 + 0.4 * sin(dir.x * 26.0 + uTime * 0.6 + sin(dir.x * 7.0) * 2.0);
+    vec3 aur = mix(vec3(0.15, 0.55, 0.3), vec3(0.4, 0.25, 0.6), clamp(y * 1.6, 0.0, 1.0));
+    col += aur * curtain * shimmer * north * 0.16 * (1.0 - uDawn);
+  }
   if (y > 0.01) {
     vec3 cell = floor(dir * 260.0);
     float h = hash13(cell);
@@ -310,7 +319,7 @@ export function createRenderer(gl, fx) {
       staticLights.push({ x, y: terrainHeight(x, z) + 1.8, z, color: col, size: 4.6, kind: "end" });
     }
     // Village windows: a warm scatter near the island's heart.
-    const n = isl.home ? 42 : 16;
+    const n = isl.home ? 48 : 27;
     for (let k = 0; k < n; k++) {
       const a = ((k * 7919) % 628) / 100, r = 90 + ((k * 104729) % 380);
       const x = isl.x + Math.cos(a) * r, z = isl.z + Math.sin(a) * r * 0.8 + 120;
@@ -497,8 +506,8 @@ export function createRenderer(gl, fx) {
     // Lit world.
     gl.useProgram(lit.p);
     gl.uniform3f(litU.uMoonDir, MOON_DIR[0], MOON_DIR[1], MOON_DIR[2]);
-    gl.uniform3f(litU.uMoonColor, 0.62 + dawn * 0.3, 0.64 + dawn * 0.22, 0.74);
-    gl.uniform3f(litU.uAmbient, 0.27 + dawn * 0.15, 0.31 + dawn * 0.12, 0.42 + dawn * 0.06);
+    gl.uniform3f(litU.uMoonColor, 0.66 + dawn * 0.3, 0.68 + dawn * 0.22, 0.78);
+    gl.uniform3f(litU.uAmbient, 0.33 + dawn * 0.15, 0.37 + dawn * 0.12, 0.47 + dawn * 0.06);
     gl.uniform3f(litU.uFogColor, fogColor[0], fogColor[1], fogColor[2]);
     gl.uniform1f(litU.uFogNear, fogNear);
     gl.uniform1f(litU.uFogFar, fogFar);
