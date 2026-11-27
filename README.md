@@ -45,9 +45,14 @@ The airframe keeps the night's score too: the undercarriage has
 an integrity gauge, and every firm arrival bends it a little. A
 bent gear veers on the roll-out, and a gear bent too far folds on
 the next firm touchdown — so the pilot flies the damage home, not
-just the mail. The air itself pushes back as well: fog banks
-churn with turbulence, and the first thermals stir while dawn is
-breaking, so rough air is a route decision, not weather theatre.
+just the mail. The engine is a second budget: hard climbs heat
+it, airflow cools it, and a hot engine fades until the pilot
+backs off — throttle discipline buys fuel and power both. The
+air itself pushes back as well: fog banks churn with turbulence,
+and the first thermals stir while dawn is breaking, so rough air
+is a route decision, not weather theatre. And every finished run
+closes with a debrief: the receipt, line by line, beside a map of
+the night's flown line with each delivery ringed.
 
 ## Tonight's runs
 

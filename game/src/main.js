@@ -5,7 +5,7 @@
 // dawn as the two clocks. Rendering, physics, weather and paper
 // live in their own modules; this is the conductor.
 
-import { ISLANDS, HOME, islandById, dropSiteById, terrainHeight, surfaceKind, toStripFrame, onStrip } from "./reach.js";
+import { ISLANDS, HOME, islandById, DROP_SITES, dropSiteById, terrainHeight, surfaceKind, toStripFrame, onStrip } from "./reach.js";
 import { createPlane, stepPlane, PLANE } from "./flight.js";
 import { createWeather, stepWeather, viewDistance, dawnFrac, turbulenceAt } from "./weather.js";
 import { RUNS, FREE_NIGHT, SCORE, starsFor } from "./runs.js";
@@ -62,6 +62,8 @@ let shotScene = null;
 let sack = null; // the pier sack in the air: { x, y, z, vx, vy, vz, releaseAlt }
 let sackAboard = false;
 let dropVerdict = null; // { timer, hit, pts, label } — a breath before the receipt
+let track = []; // the night's flown line, [x, z] samples for the debrief map
+let trackTimer = 0;
 
 function islandName(id) {
   const site = dropSiteById(id);
@@ -102,6 +104,8 @@ function startRun(r) {
   sack = null;
   sackAboard = !!r.drop;
   dropVerdict = null;
+  track = [];
+  trackTimer = 0;
   view = "chase";
   mode = "flying";
   controls.setEnabled(true);
@@ -136,7 +140,8 @@ function finishFlight(finished, title, verdict) {
   if (penaltyTotal) lines.push({ label: "Rough ground landings", points: -penaltyTotal });
   if (finished && run !== FREE_NIGHT) lines.push({ label: `Fuel in the tank — ${plane.fuel.toFixed(0)} L`, points: fuelBonus });
   if (!lines.length) lines.push({ label: "No deliveries", points: 0 });
-  result = { finished, title, verdict, lines };
+  const step = Math.max(1, Math.floor(track.length / 160));
+  result = { finished, title, verdict, lines, track: track.filter((_, i) => i % step === 0) };
   starsEarned = finished ? starsFor(run, score) : 0;
   if (finished && run !== FREE_NIGHT) {
     const idx = RUNS.indexOf(run);
@@ -256,6 +261,27 @@ function stepSack(dt) {
   }
 }
 
+// The route's line on the debrief map: stop to stop with a gentle
+// arc on each leg, the way a night route is actually flown.
+function synthTrack(r) {
+  const stops = [HOME.strip];
+  for (const id of r.deliveries) { const i = islandById(id); stops.push(i.strip); }
+  if (r.drop) { const s = dropSiteById(r.drop); stops.push({ x: s.x, z: s.z }); }
+  const pts = [];
+  for (let s = 0; s < stops.length - 1; s++) {
+    const a = stops[s], b = stops[s + 1];
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
+    for (let k = 0; k < 22; k++) {
+      const t = k / 22;
+      const bend = Math.sin(t * Math.PI) * 260;
+      pts.push([a.x + dx * t + (-dz / L) * bend, a.z + dz * t + (dx / L) * bend]);
+    }
+  }
+  const last = stops[stops.length - 1];
+  pts.push([last.x, last.z]);
+  return pts;
+}
+
 // --- Shot staging (deterministic scenes for the judge's sheet) ---
 // A scene is a real moment mid-run, so it carries the run's own
 // evidence with it: the clock has been running, the tank has been
@@ -315,6 +341,8 @@ function applyShotScene(name) {
   if (sc.result) {
     // A real, reachable receipt: every line is a score the game's
     // own arithmetic can produce, fuel bonus added by finishFlight.
+    // The debrief track is the route's own line, flown stop to stop.
+    track = synthTrack(r);
     deliveredCount = sc.delivered ?? run.deliveries.length;
     deliveryLines = sc.resultLines || [{ label: `${isl.name} — delivered with every bonus`, points: 950 }];
     score = deliveryLines.reduce((a, l) => a + l.points, 0);
@@ -387,6 +415,8 @@ function frame(now) {
     intent.windX = weather.windX;
     intent.windZ = weather.windZ;
     stepPlane(plane, intent, dt, groundY);
+    trackTimer += dt;
+    if (trackTimer > 0.5) { trackTimer = 0; if (track.length < 900) track.push([plane.x, plane.z]); }
     stepSack(dt);
     if (dropVerdict) {
       dropVerdict.timer -= dt;
@@ -454,6 +484,16 @@ function frame(now) {
     && Math.hypot(site.x - plane.x, site.z - plane.z) < site.radius * 2.2
     && plane.y - Math.max(0, terrainHeight(plane.x, plane.z)) < 48);
   const hudRun = run && run.drop ? { ...run, deliveries: [run.drop] } : run;
+  const resultMap = result && run ? {
+    islands: [
+      ...ISLANDS.map((i) => ({ x: i.strip.x, z: i.strip.z, color: i.lantern })),
+      ...DROP_SITES.map((s) => ({ x: s.x, z: s.z, color: s.lantern })),
+    ],
+    path: result.track || [],
+    marks: run.drop
+      ? [{ x: dropSiteById(run.drop).x, z: dropSiteById(run.drop).z }]
+      : run.deliveries.slice(0, deliveredCount).map((id) => { const i = islandById(id); return { x: i.strip.x, z: i.strip.z }; }),
+  } : null;
 
   const { W, H } = rendererSize();
   drawHud(fxCtx, W, H, {
@@ -468,6 +508,7 @@ function frame(now) {
     view, spotlightOn, result, starsEarned, dropWindow,
     windSpd: weather ? Math.hypot(weather.windX, weather.windZ) : 0,
     windFromDeg: weather ? ((Math.atan2(-weather.windX, weather.windZ) * 180 / Math.PI) + 360) % 360 : 0,
+    resultMap,
   });
 }
 

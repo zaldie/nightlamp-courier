@@ -116,6 +116,13 @@ export function drawHud(ctx, W, H, snap) {
     ctx.beginPath(); ctx.roundRect(28, 140, 82, 20, 5); ctx.fill();
     text(ctx, "STALL", 69, 154, 13, "#fff", "center", true);
   }
+  // The engine gauge appears as she warms up: a hot engine fades,
+  // so the pilot backs off before the bar runs out.
+  if (p.temp > 0.5) {
+    panel(ctx, 16, 166, 178, 34);
+    text(ctx, "ENGINE", 28, 188, 11, "#8fa5bd");
+    gaugeBar(ctx, 86, 180, 96, (p.temp - 0.15) / 1.0, p.hot ? "#ff7a5c" : "#e8b34b");
+  }
   }
 
   // Right cluster: throttle, fuel, gear, wind, score, objective.
@@ -228,10 +235,12 @@ function drawDash(ctx, W, H, snap) {
   ctx.fillStyle = "#e8b34b";
   const th = dh * 0.5 * p.throttle;
   ctx.fillRect(tx - 4, ty + dh * 0.5 - th - 5, 20, 10);
+  text(ctx, `ENG ${Math.round(p.temp * 100)}%`, tx - 4, dy + dh * 0.9, 12, p.hot ? "#ff7a5c" : "#8fa5bd");
   text(ctx, p.onGround ? "ON THE STRIP" : "AIRBORNE", W * 0.14, dy + 30, 13, "#cfe0f2");
   if (snap.spotlightOn) text(ctx, "SPOTLIGHT ON", W * 0.14, dy + 52, 13, "#ffe9b8");
   if (p.gear < 0.7) text(ctx, "GEAR BENT", W * 0.14, dy + 74, 13, p.gear < 0.35 ? "#ff7a5c" : "#e8b34b", "left", true);
   text(ctx, `WIND ${compassPoint(snap.windFromDeg)} ${snap.windSpd.toFixed(0)} m/s`, W * 0.14, dy + 96, 13, "#cfe0f2");
+  if (p.hot) text(ctx, "ENGINE HOT", W * 0.14, dy + 118, 13, "#ff7a5c", "left", true);
 }
 
 function starRow(ctx, n, x, y, size = 20) {
@@ -324,7 +333,7 @@ function drawResult(ctx, W, H, snap) {
   ctx.fillStyle = "rgba(3,6,12,0.55)";
   ctx.fillRect(0, 0, W, H);
   const r = snap.result;
-  const bw = 560, bh = 380;
+  const bw = 680, bh = 410;
   const bx = W / 2 - bw / 2, by = H / 2 - bh / 2;
   panel(ctx, bx, by, bw, bh, "rgba(6,12,20,0.88)");
   text(ctx, r.title, bx + bw / 2, by + 54, 25, r.finished ? "#ffc95e" : "#ff9d7a", "center", true);
@@ -333,15 +342,51 @@ function drawResult(ctx, W, H, snap) {
     starRow(ctx, stars, bx + bw / 2 - 42, by + 92, 26);
   }
   text(ctx, r.verdict, bx + bw / 2, by + 128, 15, "#cfe0f2", "center");
-  let y = by + 168;
+  // The ledger on the left, the night's line on the right.
+  const mapW = 190;
+  const linesRight = bx + bw - mapW - 36;
+  let y = by + 172;
   for (const line of r.lines) {
-    text(ctx, line.label, bx + 48, y, 15.5, "#eef4fb");
-    text(ctx, `${line.points > 0 ? "+" : ""}${line.points}`, bx + bw - 48, y, 15.5, line.points >= 0 ? "#a8e6b0" : "#ff9d7a", "right", true);
+    text(ctx, line.label, bx + 44, y, 15, "#eef4fb");
+    text(ctx, `${line.points > 0 ? "+" : ""}${line.points}`, linesRight, y, 15.5, line.points >= 0 ? "#a8e6b0" : "#ff9d7a", "right", true);
     y += 30;
   }
   ctx.strokeStyle = "rgba(150,180,220,0.3)";
-  ctx.beginPath(); ctx.moveTo(bx + 48, y - 12); ctx.lineTo(bx + bw - 48, y - 12); ctx.stroke();
-  text(ctx, "Score", bx + 48, y + 16, 18, "#eef4fb", "left", true);
-  text(ctx, `${snap.score}`, bx + bw - 48, y + 16, 20, "#ffc95e", "right", true);
+  ctx.beginPath(); ctx.moveTo(bx + 44, y - 12); ctx.lineTo(linesRight, y - 12); ctx.stroke();
+  text(ctx, "Score", bx + 44, y + 16, 18, "#eef4fb", "left", true);
+  text(ctx, `${snap.score}`, linesRight, y + 16, 20, "#ffc95e", "right", true);
+  if (snap.resultMap) drawDebriefMap(ctx, bx + bw - mapW - 14, by + 156, mapW, 190, snap.resultMap);
   text(ctx, "Enter — fly it again   ·   Esc — back to the office", bx + bw / 2, by + bh - 22, 14, "#8fa5bd", "center");
+}
+
+// The debrief map: the Reach in miniature — every island a dot of
+// its lantern colour, the night's flown line in gold, a ring where
+// each sack went down. North up, the whole 15 km across.
+function drawDebriefMap(ctx, mx, my, mw, mh, map) {
+  ctx.fillStyle = "rgba(10,18,30,0.8)";
+  ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 8); ctx.fill();
+  ctx.strokeStyle = "rgba(150,180,220,0.25)";
+  ctx.stroke();
+  const px = (x) => mx + ((x + 7600) / 15200) * mw;
+  const pz = (z) => my + ((z + 7600) / 15200) * mh;
+  if (map.path && map.path.length > 1) {
+    ctx.strokeStyle = "#ffc95e";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    map.path.forEach(([x, z], i) => { if (i === 0) ctx.moveTo(px(x), pz(z)); else ctx.lineTo(px(x), pz(z)); });
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  for (const isl of map.islands) {
+    const css = `rgb(${Math.round(isl.color[0] * 255)},${Math.round(isl.color[1] * 255)},${Math.round(isl.color[2] * 255)})`;
+    ctx.fillStyle = css;
+    ctx.beginPath(); ctx.arc(px(isl.x), pz(isl.z), 3.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = "#eef4fb";
+  ctx.lineWidth = 1.6;
+  for (const m of map.marks) {
+    ctx.beginPath(); ctx.arc(px(m.x), pz(m.z), 6.5, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+  text(ctx, "THE NIGHT'S LINE", mx + mw / 2, my + mh - 8, 10.5, "#8fa5bd", "center", true);
 }

@@ -26,6 +26,7 @@ export function createPlane(x, y, z, heading, fuel) {
     throttle: 0, rpm: 0,
     fuel, stalled: false, onGround: true,
     gear: 1, // undercarriage integrity 0..1 — hard arrivals bend it
+    temp: 0.3, hot: false, // engine temperature 0..1.15 — hard work heats her
     gustPhase: 0, // the turbulence clock, so gusts feel rolling, not random
     aileron: 0, elevator: 0, // surface deflections, for the renderer
   };
@@ -42,6 +43,15 @@ export function stepPlane(p, input, dt, groundY) {
   if (p.fuel <= 0) { p.fuel = 0; p.rpm = Math.max(0, p.rpm - dt * 0.25); }
   p.fuel = Math.max(0, p.fuel - (PLANE.burnIdle + PLANE.burnFull * p.rpm) * dt * (p.rpm > 0.02 ? 1 : 0.25));
 
+  // Engine temperature: hard work heats her, airflow cools her.
+  // Sustained full-throttle climbs are how she gets hot; a hot
+  // engine fades — it does not seize, it just stops answering in
+  // full, so the throttle is a budget twice over.
+  const cooling = 0.012 + p.speed * 0.00045;
+  p.temp = clamp(p.temp + (p.rpm * 0.030 - cooling) * dt, 0.15, 1.15);
+  p.hot = p.temp > 0.92;
+  const power = p.temp > 1 ? Math.max(0.55, 1 - (p.temp - 1) * 3) : 1;
+
   // Surfaces follow the stick.
   p.aileron += ((input.roll || 0) - p.aileron) * Math.min(1, dt * 7);
   p.elevator += ((input.pitch || 0) - p.elevator) * Math.min(1, dt * 7);
@@ -50,7 +60,7 @@ export function stepPlane(p, input, dt, groundY) {
   if (p.onGround) {
     p.roll += (0 - p.roll) * Math.min(1, dt * 5);
     // Rolling: thrust accelerates, drag and rolling resistance bite.
-    const acc = p.rpm * PLANE.maxThrust - PLANE.dragK * p.speed * p.speed - 0.35;
+    const acc = p.rpm * PLANE.maxThrust * power - PLANE.dragK * p.speed * p.speed - 0.35;
     p.speed = Math.max(0, p.speed + acc * dt);
     p.x += Math.sin(p.heading) * p.speed * dt;
     p.z += -Math.cos(p.heading) * p.speed * dt;
@@ -92,7 +102,7 @@ export function stepPlane(p, input, dt, groundY) {
   p.heading += turnRate * dt;
 
   // Along-path energy: thrust vs drag vs the hill of gravity.
-  const acc = p.rpm * PLANE.maxThrust
+  const acc = p.rpm * PLANE.maxThrust * power
     - PLANE.dragK * p.speed * p.speed
     - Math.sin(p.pitch) * 9.81;
   p.speed = Math.max(0, p.speed + acc * dt);

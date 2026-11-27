@@ -568,6 +568,19 @@ export function createRenderer(gl, fx) {
       // A small warm blink on the sack so the eye can follow it down.
       pushSprite(snapshot.sack.x, snapshot.sack.y + 0.8, snapshot.sack.z, 2.4, 2.4, 1, 0.8, 0.5, 0.9);
     }
+    // The night ferry on its lane: three lights sliding across the
+    // northern water, out and back again all night long.
+    {
+      const laneA = [-4200, 900], laneB = [2600, 1400];
+      const ph = (time % 300) / 300;
+      const tt = ph < 0.5 ? ph * 2 : 2 - ph * 2;
+      const dir = ph < 0.5 ? 1 : -1;
+      const fx2 = laneA[0] + (laneB[0] - laneA[0]) * tt;
+      const fz2 = laneA[1] + (laneB[1] - laneA[1]) * tt;
+      pushSprite(fx2, 3, fz2, 5, 5, 1, 0.95, 0.8, 0.9);
+      pushSprite(fx2 - dir * 26, 2.4, fz2 - 4, 3.4, 3.4, 1, 0.3, 0.25, 0.8);
+      pushSprite(fx2 + dir * 26, 2.4, fz2 + 4, 3.4, 3.4, 0.4, 1, 0.5, 0.8);
+    }
     if (view !== "cockpit") {
       for (const L of PLANE_LIGHTS) {
         // Airframe +Z points at the tail, and pb.back is exactly
