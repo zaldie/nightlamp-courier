@@ -40,7 +40,7 @@ export const SHOT_SCENES = {
   result: {
     runId: "first-lantern",
     island: "karang",
-    back: -40, height: 0, side: 34,
+    back: -330, height: 0, side: 10,
     pitch: 0, speed: 0, throttle: 0,
     view: "chase", spotlight: false,
     result: true,
