@@ -339,6 +339,22 @@ export function createRenderer(gl, fx) {
     }
     staticLights.push({ x: site.x, y: 2.6, z: site.z, color: site.lantern, size: 3.4, kind: "lamp" });
   }
+  // Moonlit cloud streets: broad, thin puffs drifting high over
+  // the Reach, seeded deterministically so the sky is the same
+  // sky every night. They give the dark its depth — a lit layer
+  // between the sea glitter and the stars.
+  const clouds = [];
+  {
+    let seed = 1234567;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    for (let i = 0; i < 26; i++) {
+      clouds.push({
+        x: -7600 + rnd() * 15200, z: -7600 + rnd() * 15200,
+        y: 250 + rnd() * 190, w: 650 + rnd() * 650, h: 80 + rnd() * 90,
+        a: 0.05 + rnd() * 0.05,
+      });
+    }
+  }
 
   // The mail sack itself: a small canvas-brown box with a paler
   // strap, drawn only while one is falling.
@@ -563,6 +579,15 @@ export function createRenderer(gl, fx) {
 
     // Sprites: static lights + the plane's own lights.
     sCount = 0;
+    // Clouds first (they sit behind every light in the painter's
+    // order), drifting a metre and a half a second on the wind.
+    for (const c of clouds) {
+      let cx = c.x + time * 1.5;
+      cx = ((cx + 8000) % 16000 + 16000) % 16000 - 8000;
+      const d = Math.hypot(cx - cam.x, c.z - cam.z);
+      if (d > viewDist * 1.05) continue;
+      pushSprite(cx, c.y, c.z, c.w, c.h, 0.72, 0.8, 0.95, c.a);
+    }
     const pulse = 0.85 + Math.sin(time * 2.3) * 0.15;
     for (const L of staticLights) {
       // A dark strip (the Blackout run) keeps only its end markers:
